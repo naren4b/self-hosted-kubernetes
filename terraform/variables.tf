@@ -1,0 +1,191 @@
+variable "region" {
+  description = "AWS region."
+  type        = string
+  nullable    = false
+}
+
+variable "cluster_name" {
+  description = "Unique cluster name."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{0,19}$", var.cluster_name))
+    error_message = "Use 1-20 lowercase letters, digits or hyphens, starting with a letter or digit."
+  }
+}
+
+variable "node_os" {
+  description = "Operating system track."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = contains(["ubuntu", "talos"], var.node_os)
+    error_message = "Choose ubuntu or talos."
+  }
+}
+
+variable "ami_id" {
+  description = "Reviewed, region-specific AMI ID for the selected OS."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^ami-([0-9a-f]{8}|[0-9a-f]{17})$", var.ami_id))
+    error_message = "Provide a valid AMI ID."
+  }
+}
+
+variable "vpc_cidr" {
+  description = "VPC IPv4 CIDR. Must not overlap other networks."
+  type        = string
+  default     = "10.80.0.0/16"
+  nullable    = false
+
+  validation {
+    condition     = can(cidrnetmask(var.vpc_cidr)) && try(tonumber(split("/", var.vpc_cidr)[1]) >= 16 && tonumber(split("/", var.vpc_cidr)[1]) <= 24, false)
+    error_message = "Use an IPv4 CIDR with a prefix between /16 and /24."
+  }
+}
+
+variable "az_count" {
+  description = "Number of availability zones."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = contains([1, 2, 3], var.az_count)
+    error_message = "Choose 1, 2 or 3 zones."
+  }
+}
+
+variable "control_plane_count" {
+  description = "Number of control plane nodes."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = contains([1, 3, 5], var.control_plane_count)
+    error_message = "Choose 1, 3 or 5 control plane nodes."
+  }
+}
+
+variable "worker_count" {
+  description = "Number of worker nodes."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = var.worker_count >= 0 && var.worker_count <= 1024 && floor(var.worker_count) == var.worker_count
+    error_message = "Worker count must be an integer from 0 to 1024."
+  }
+}
+
+variable "control_plane_instance_type" {
+  description = "Control plane EC2 instance type."
+  type        = string
+  default     = "t3.medium"
+  nullable    = false
+}
+
+variable "worker_instance_type" {
+  description = "Worker EC2 instance type."
+  type        = string
+  default     = "t3.large"
+  nullable    = false
+}
+
+variable "control_plane_disk_size" {
+  description = "Control plane root disk size in GiB."
+  type        = number
+  default     = 20
+  nullable    = false
+
+  validation {
+    condition     = var.control_plane_disk_size >= 8 && var.control_plane_disk_size <= 16384 && floor(var.control_plane_disk_size) == var.control_plane_disk_size
+    error_message = "Use an integer from 8 to 16384 GiB."
+  }
+}
+
+variable "worker_disk_size" {
+  description = "Worker root disk size in GiB."
+  type        = number
+  default     = 50
+  nullable    = false
+
+  validation {
+    condition     = var.worker_disk_size >= 8 && var.worker_disk_size <= 16384 && floor(var.worker_disk_size) == var.worker_disk_size
+    error_message = "Use an integer from 8 to 16384 GiB."
+  }
+}
+
+variable "enable_public_ip" {
+  description = "Place nodes in public subnets and assign public IPs."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "nat_gateway_mode" {
+  description = "Private subnet internet egress: none, single or per_az."
+  type        = string
+  default     = "none"
+  nullable    = false
+
+  validation {
+    condition     = contains(["none", "single", "per_az"], var.nat_gateway_mode)
+    error_message = "Choose none, single or per_az."
+  }
+}
+
+variable "enable_api_nlb" {
+  description = "Create an internal Network Load Balancer for the Kubernetes API."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "admin_cidr" {
+  description = "Trusted IPv4 CIDR for remote management. Null disables admin ingress."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.admin_cidr == null ? true : (can(cidrnetmask(var.admin_cidr)) && try(tonumber(split("/", var.admin_cidr)[1]) > 0, false))
+    error_message = "Use a trusted IPv4 CIDR, not 0.0.0.0/0."
+  }
+}
+
+variable "ssh_key_name" {
+  description = "Existing EC2 SSH key pair for Ubuntu. Ignored for Talos."
+  type        = string
+  default     = null
+}
+
+variable "control_plane_instance_profile" {
+  description = "Optional existing IAM instance profile for control plane nodes."
+  type        = string
+  default     = null
+}
+
+variable "worker_instance_profile" {
+  description = "Optional existing IAM instance profile for workers."
+  type        = string
+  default     = null
+}
+
+variable "metadata_hop_limit" {
+  description = "IMDSv2 response hop limit. Keep 1 unless a reviewed integration needs 2."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = contains([1, 2], var.metadata_hop_limit)
+    error_message = "Choose 1 or 2."
+  }
+}

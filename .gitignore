@@ -1,0 +1,24 @@
+# Terraform local data
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+*.auto.tfvars
+*.auto.tfvars.json
+
+# Generated credentials and configuration
+.local/
+.env
+.env.*
+*.pem
+*.key
+kubeconfig
+*.kubeconfig
+talosconfig
+secrets.yaml
+controlplane.yaml
+worker.yaml

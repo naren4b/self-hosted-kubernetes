@@ -1,0 +1,22 @@
+# HA test profile; single NAT is not HA.
+cluster_name                = "k8s-ha-test"
+region                      = "ap-south-1"
+node_os                     = "ubuntu" # or "talos"
+az_count                    = 3
+control_plane_count         = 3
+control_plane_instance_type = "t3.large"
+control_plane_disk_size     = 50
+worker_count                = 3
+worker_instance_type        = "t3.large"
+worker_disk_size            = 100
+
+# Review the AMI and access settings before planning.
+# ami_id       = "ami-..."
+# admin_cidr   = "YOUR_TRUSTED_IPV4/32"
+# ssh_key_name = "my-ec2" # Ubuntu only
+
+vpc_cidr           = "10.80.0.0/16"
+enable_public_ip   = false
+nat_gateway_mode   = "single"
+enable_api_nlb     = true
+metadata_hop_limit = 1
