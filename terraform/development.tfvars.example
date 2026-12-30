@@ -1,4 +1,4 @@
-# Proposed development profile; not HA.
+# Development profile; not HA.
 cluster_name                = "k8s-dev"
 region                      = "ap-south-1"
 node_os                     = "ubuntu" # or "talos"
@@ -9,3 +9,14 @@ control_plane_disk_size     = 20
 worker_count                = 1
 worker_instance_type        = "t3.large"
 worker_disk_size            = 50
+
+# Review the AMI and access settings before planning.
+# ami_id       = "ami-..."
+# admin_cidr   = "YOUR_TRUSTED_IPV4/32"
+# ssh_key_name = "my-ec2" # Ubuntu only
+
+vpc_cidr           = "10.80.0.0/16"
+enable_public_ip   = true
+nat_gateway_mode   = "none"
+enable_api_nlb     = false
+metadata_hop_limit = 1

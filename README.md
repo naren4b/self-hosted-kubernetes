@@ -24,7 +24,7 @@ Choose one OS track per cluster. The node count, instance type and disk size are
 
 ## Status
 
-Project layout only. Terraform and the installation workflows will be implemented next. No infrastructure has been provisioned.
+Common AWS Terraform configuration is available for review. Ubuntu, Talos and platform installation workflows are pending. No infrastructure has been provisioned.
 
 ## References
 
