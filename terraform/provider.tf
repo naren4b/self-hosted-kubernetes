@@ -16,7 +16,6 @@ provider "aws" {
     tags = {
       Project = "self-hosted-kubernetes"
       Cluster = var.cluster_name
-      OS      = var.node_os
     }
   }
 }

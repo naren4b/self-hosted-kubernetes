@@ -4,7 +4,10 @@ locals {
     for pair in setproduct(local.node_roles, local.node_roles) :
     "${pair[0]}-from-${pair[1]}" => { target = pair[0], source = pair[1] }
   }
-  admin_port = var.node_os == "ubuntu" ? 22 : 50000
+  admin_rules = {
+    for pair in setproduct(local.node_roles, var.admin_ports) :
+    "${pair[0]}-${pair[1]}" => { role = pair[0], port = tonumber(pair[1]) }
+  }
 }
 
 resource "aws_security_group" "node" {
@@ -25,13 +28,13 @@ resource "aws_vpc_security_group_ingress_rule" "mesh" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "admin" {
-  for_each = var.admin_cidr == null ? toset([]) : local.node_roles
+  for_each = var.admin_cidr == null ? {} : local.admin_rules
 
-  security_group_id = aws_security_group.node[each.key].id
+  security_group_id = aws_security_group.node[each.value.role].id
   cidr_ipv4         = var.admin_cidr
   ip_protocol       = "tcp"
-  from_port         = local.admin_port
-  to_port           = local.admin_port
+  from_port         = each.value.port
+  to_port           = each.value.port
 }
 
 resource "aws_vpc_security_group_ingress_rule" "direct_api" {

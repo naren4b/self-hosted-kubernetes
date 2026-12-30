@@ -1,7 +1,6 @@
 # Production target topology; size for the measured workload.
 cluster_name                = "k8s-prod"
-region                      = "ap-south-1"
-node_os                     = "ubuntu" # or "talos"
+region                      = "us-east-1" # Replace with your region.
 az_count                    = 3
 control_plane_count         = 3
 control_plane_instance_type = "m6i.large"
@@ -11,9 +10,10 @@ worker_instance_type        = "m6i.xlarge"
 worker_disk_size            = 100
 
 # Review the AMI and access settings before planning.
-# ami_id       = "ami-..."
-# admin_cidr   = "YOUR_TRUSTED_IPV4/32"
-# ssh_key_name = "my-ec2" # Ubuntu only
+# ami_id        = "ami-..."
+# admin_cidr    = "203.0.113.10/32" # Replace with your trusted CIDR.
+# key_pair_name = "existing-key-pair"
+admin_ports     = [] # Set only the required management TCP ports.
 
 vpc_cidr           = "10.80.0.0/16"
 enable_public_ip   = false

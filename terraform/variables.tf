@@ -15,19 +15,8 @@ variable "cluster_name" {
   }
 }
 
-variable "node_os" {
-  description = "Operating system track."
-  type        = string
-  nullable    = false
-
-  validation {
-    condition     = contains(["ubuntu", "talos"], var.node_os)
-    error_message = "Choose ubuntu or talos."
-  }
-}
-
 variable "ami_id" {
-  description = "Reviewed, region-specific AMI ID for the selected OS."
+  description = "Reviewed, region-specific AMI ID."
   type        = string
   nullable    = false
 
@@ -160,8 +149,20 @@ variable "admin_cidr" {
   }
 }
 
-variable "ssh_key_name" {
-  description = "Existing EC2 SSH key pair for Ubuntu. Ignored for Talos."
+variable "admin_ports" {
+  description = "TCP management ports permitted from admin_cidr. Empty disables management port ingress."
+  type        = set(number)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for port in var.admin_ports : try(port >= 1 && port <= 65535 && floor(port) == port && port != 6443, false)])
+    error_message = "Use whole TCP port numbers from 1 to 65535, excluding 6443 (managed separately)."
+  }
+}
+
+variable "key_pair_name" {
+  description = "Optional existing EC2 key pair name."
   type        = string
   default     = null
 }
