@@ -4,8 +4,8 @@ Provision common AWS infrastructure and choose either Ubuntu with kubeadm or Tal
 
 ```mermaid
 flowchart TD
-  A[Terraform AWS Infrastructure] --> B[Ubuntu + kubeadm]
-  A --> C[Talos Linux]
+  B[Ubuntu overlay] --> A[Shared AWS Terraform module]
+  C[Talos overlay] --> A
   B --> D[Working Kubernetes Cluster]
   C --> D
   D --> E[Common Platform Components]
@@ -26,15 +26,15 @@ flowchart TD
    cd self-hosted-kubernetes
    ```
 
-2. [Provision AWS infrastructure](terraform/).
-3. Choose one installation track: [Ubuntu + kubeadm](ubuntu/) or [Talos](talos/).
-4. [Install common platform components](platform/).
+2. Choose a track: [Ubuntu + kubeadm](ubuntu/) or [Talos](talos/).
+3. Provision AWS infrastructure from the selected track's Terraform overlay. Both call the [shared module](terraform/).
+4. Configure the OS and Kubernetes, then [install common platform components](platform/).
 
 Choose one OS track per cluster. The node count, instance type and disk size are controlled by deployment variables. Use separate Terraform state for each cluster and environment.
 
 ## Status
 
-Talos Phase 1 AWS infrastructure and the control plane have been deployed and checked. The private worker join, Ubuntu and platform workflows are pending. See [Talos](talos/) for the setup.
+The previous Talos Phase 1 control plane was validated and all 25 resources were destroyed. The new overlay layout is for a fresh deployment; its Terraform plan and apply are pending. The private worker join, Ubuntu installation and platform workflows remain pending.
 
 ## References
 

@@ -2,7 +2,7 @@
 
 Build a practical self-hosted Kubernetes platform with a shared Terraform infrastructure and independent Ubuntu and Talos tracks.
 
-- Keep infrastructure provisioning independent of Kubernetes installation and operating system choice. Pass image and access requirements as generic inputs for new deployments. Retain legacy input compatibility until existing deployments can migrate safely.
+- Keep infrastructure provisioning independent of Kubernetes installation and operating system choice. Keep terraform/ an OS-neutral module with generic inputs. Keep providers, OS-specific access defaults, tfvars and state in each track's Terraform overlay.
 - Configure topology, instance types and disks through tfvars. Do not hardcode environment values.
 - Use separate state for each cluster. A single control plane is for testing, not HA.
 - Keep the base cluster minimal. Add common Kubernetes components in platform/.

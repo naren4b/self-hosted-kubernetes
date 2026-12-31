@@ -8,14 +8,3 @@ terraform {
     }
   }
 }
-
-provider "aws" {
-  region = var.region
-
-  default_tags {
-    tags = merge({
-      Project = "self-hosted-kubernetes"
-      Cluster = var.cluster_name
-    }, var.node_os == null ? {} : { OS = var.node_os })
-  }
-}

@@ -1,0 +1,23 @@
+# Ubuntu development: public control plane, private worker, single AZ.
+# Copy to terraform.tfvars in this directory and set your trusted admin CIDR.
+cluster_name                = "ubuntu-lab"
+region                      = "ap-south-1"
+ami_id                      = "ami-REPLACE_WITH_UBUNTU_AMI"
+key_pair_name               = "existing-key-pair"
+
+az_count                    = 1
+control_plane_count         = 1
+control_plane_instance_type = "t3.large"
+control_plane_disk_size     = 50
+worker_count                = 1
+worker_instance_type        = "t3.large"
+worker_disk_size            = 50
+
+vpc_cidr                = "10.80.0.0/16"
+enable_public_ip        = true
+worker_enable_public_ip = false
+nat_gateway_mode        = "single"
+enable_api_nlb          = false
+metadata_hop_limit      = 1
+admin_cidr              = "YOUR_PUBLIC_IP/32"
+admin_ports             = [22] # SSH
