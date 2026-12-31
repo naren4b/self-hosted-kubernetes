@@ -1,79 +1,91 @@
-# Talos track
+# Talos on AWS
 
-## Phase 1: AWS
+Follow the [Talos AWS installation guide](https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/aws) using the [Talos Terraform overlay](terraform/). Machine configuration is supplied at EC2 launch through user data.
 
-Use the [Talos Terraform overlay](terraform/), which calls the common module. Execute each stage separately and verify before proceeding.
+## Prerequisites
 
-### Step 1: Prerequisites
+AWS CLI, Terraform, curl, jq, talosctl v1.15.0 and kubectl v1.38.0. Use an AWS identity with required EC2 and ELB permissions.
 
-Install AWS CLI, Terraform, curl, jq, talosctl v1.15.0 and kubectl v1.38.0. Configure AWS credentials.
+Start with no live resources from the previous workflow. Destroy the old cluster using its original configuration and state before switching. Installation commands refuse plans with deletions or replacements.
+
+## Step 1. Check tools and AMI
 
 From the repository root:
 
 ```bash
 bash talos/install.sh check
-```
-
-### Step 2: AMI
-
-```bash
 bash talos/install.sh ami
 ```
 
-Select the exact stable AMI for your region and architecture. Override AWS_REGION and TALOS_VERSION for other releases.
+## Step 2. Set the deployment profile
 
-### Step 3: Configure and plan
-
-For a new cluster:
+For a fresh deployment, copy the new example to the local file. Do not reuse the old EICE profile.
 
 ```bash
 cp talos/terraform/terraform.tfvars.example talos/terraform/terraform.tfvars
 curl -4 -fsS https://ipconfig.io/
 ```
 
-Edit the local tfvars with your trusted admin IPv4 /32 and confirm the AMI. The overlay defaults to management port 50000. Its state is independent of Ubuntu and the former common root. For a fresh deployment, do not copy the old Terraform state or reuse old machine secrets.
+Edit the local trusted admin CIDR and verify the AMI. The initial lab uses one public control plane, one private worker, NAT and an internal API NLB. Use the installation script for the initial network-only plan. Do not set `provision_nodes = false` in local tfvars; that override is used only for the first stage. Normal plans expect nodes.
+
+## Step 3. Provision network and API NLB
+
+```bash
+bash talos/install.sh network-plan
+bash talos/install.sh network-apply
+```
+
+Review the plan before confirming. No EC2 nodes are created at this stage. The NLB DNS name is the stable API endpoint; the target group stays empty until the nodes are launched.
+
+## Step 4. Generate machine configurations
+
+```bash
+bash talos/install.sh config
+```
+
+This creates fresh secrets and validates both machine configurations in `talos/.local/aws-userdata`. Set `TALOS_CONFIG_DIR` to a new directory for a later fresh cluster, and use that same value for all subsequent stages. If running Terraform directly with a custom path, also set `machine_config_dir` to that absolute path. Do not reuse old secrets or configs.
+
+## Step 5. Provision Talos nodes
 
 ```bash
 bash talos/install.sh plan
-bash talos/install.sh show
-```
-
-### Step 4: Provision
-
-Review the [cost estimate](terraform/cost.md) and saved plan. Apply only after confirming the AWS cost and intended resource changes.
-
-```bash
 bash talos/install.sh apply
 bash talos/install.sh output
 ```
 
-### Step 5: Verify maintenance mode
+Review the saved plan; it should create the EC2 nodes and control-plane target attachment. The shared module passes the generated machine configurations through EC2 user data. Workers boot with their configuration and need neither EICE nor a temporary TCP relay.
+
+## Step 6. Verify and bootstrap
 
 ```bash
 bash talos/install.sh verify
+bash talos/install.sh bootstrap
 ```
 
-This read-only check connects to the public control-plane Talos API before configuration. Verify the expected version. The first machine configuration must use a trusted maintenance certificate fingerprint from the node console. Plan secure access to the private worker before applying its configuration.
+The Talos API must already support authenticated requests after the user-data boot. Run bootstrap only once on the fresh control plane. Wait for Kubernetes to become ready.
 
-### Step 6: Private worker access
-
-For the private worker profile, enable the optional EICE in the local tfvars:
-
-```hcl
-enable_instance_connect_endpoint = true
-instance_connect_management_port = 50000
-```
-
-Review the saved plan before applying. An existing cluster should add four resources with no EC2 changes. The operator requires IAM permission to open the tunnel.
+## Step 7. Access and validate Kubernetes
 
 ```bash
-bash talos/install.sh worker-tunnel
+bash talos/install.sh kubeconfig
+export KUBECONFIG="$PWD/talos/.local/aws-userdata/kubeconfig"
+kubectl get nodes -o wide
+kubectl get pods -A
 ```
 
-Keep the tunnel running. In a second terminal, verify the worker maintenance API with `talosctl version --insecure --nodes 127.0.0.1`. Obtain and verify its maintenance certificate fingerprint from the EC2 console before applying any configuration. Stop the tunnel when done.
+The private NLB DNS name remains the cluster API endpoint. The lab kubeconfig connects to the public control-plane IP from the trusted admin CIDR, while verifying the certificate against the NLB DNS name. No TLS verification is disabled. If using a custom config directory, use its kubeconfig path instead.
 
-### Current status
+## Cleanup
 
-The previous 25 resources were destroyed. The new Terraform overlay was applied and the control-plane and worker inventory confirmed. EICE provisioning and worker configuration remain pending. Bootstrap etcd only once per new cluster.
+From the Talos Terraform root:
 
-Do not commit live tfvars, state, plans, machine secrets or credentials.
+```bash
+cd talos/terraform
+terraform plan -destroy -var=provision_nodes=false -out=destroy.tfplan
+terraform apply destroy.tfplan
+terraform state list
+```
+
+Review the destroy plan. This removes the cluster and its root disks. Use a new configuration directory for a new cluster.
+
+Never commit machine configs, secrets, user data, state, plans or kubeconfig. Protect EC2 user-data access and Terraform storage. This single-AZ lab keeps fixed workers and does not enable KubeSpan or an Auto Scaling Group; those are separate production enhancements.

@@ -1,57 +1,31 @@
-# Talos on AWS: Phase 1 infrastructure
+# Talos AWS Terraform overlay
 
-This is the Talos deployment root. It calls the shared [Terraform module](../../terraform/) and owns Talos-specific inputs, provider tags, outputs and state.
-
-## Architecture
+The overlay owns Talos AMI, management port 50000, node sizes and generated configuration paths. The [shared module](../../terraform/) provisions generic AWS infrastructure.
 
 ```mermaid
 flowchart TD
-    A[Admin workstation] -->|50000 and 6443| CP
-    A -->|IAM tunnel| EICE
-    subgraph VPC[VPC 10.80.0.0/16 - Single AZ]
-        subgraph PUB[Public subnet 10.80.0.0/20]
-            CP[Talos control plane]
-            NAT[NAT Gateway]
-        end
-        subgraph PRIV[Private subnet 10.80.128.0/20]
-            EICE[Optional EICE]
-            W[Talos worker]
-            EICE -->|TCP 50000| W
-        end
-        CP <-->|Private network| W
-        W --> NAT
-    end
-    CP --> IGW[Internet Gateway]
-    NAT --> IGW
+    A[Network and internal API NLB] --> B[Generate machine configurations]
+    B --> C[EC2 launch with user data]
+    C --> D[Public control plane]
+    C --> E[Private worker]
+    D --> F[Bootstrap etcd once]
+    E --> G[Worker joins via stable API]
+    F --> G
 ```
 
-One public control plane, one private worker, encrypted EBS, IMDSv2 and no API NLB. This is not HA.
+| Component | Phase 1 |
+| --- | --- |
+| AZs | 1 |
+| Control plane | 1, public IP |
+| Workers | 1, private IP |
+| EBS | Encrypted gp3, sized in tfvars |
+| API endpoint | Internal TCP NLB, port 6443 |
+| Admin access | Trusted CIDR to public control plane, ports 50000 and 6443 |
+| Worker egress | NAT Gateway |
+| Worker configuration | EC2 user data; no EICE or relay |
 
-## Inputs and cost
+Use [install.sh](../install.sh) as documented in the [setup guide](../README.md). The first stage creates infrastructure without instances, the next generates configurations for the stable API endpoint, and the final Terraform stage launches nodes.
 
-- [terraform.tfvars.example](terraform.tfvars.example): copy the example as `terraform.tfvars`.
-- [cost.md](cost.md): Mumbai pricing estimate and cost structure.
-- [install.sh](../install.sh): step-by-step commands. Run from the repository root using the [Talos setup guide](../README.md).
+See [cost.md](cost.md) for the additional NLB cost. No public worker IP or SSH key is required. The official guide uses an Auto Scaling Group; this initial lab retains fixed worker counts and uses an internal rather than internet-facing NLB.
 
-Use a fresh local state or a dedicated backend. Do not copy state from the old common root. For an existing live deployment, plan state migration or destroy it with the old configuration before switching.
-
-## Step 2: AMI
-
-Official stable Talos v1.15.0, Mumbai, AMD64: `ami-03869bcde1c97e61e`, root device `/dev/xvda`. Run the AMI lookup again if changing region or release.
-
-## Step 3: Terraform plan
-
-The original single-control-plane plan contained 21 additions. Adding a private worker and NAT added 4 resources (EC2, Elastic IP, NAT Gateway and private route), with no changes or destroys.
-
-## Step 4: Provision
-
-The previous Phase 1 deployment had 25 resources and a healthy control plane. All 25 resources have now been destroyed. The fresh overlay plan reported 25 additions, and the deployed control-plane and private worker inventory was confirmed.
-
-## Security and future HA
-
-- TCP 50000 (Talos) and TCP 6443 (Kubernetes API) are restricted to the trusted admin CIDR. No SSH for Talos.
-- Cluster security groups permit internal node traffic.
-- NAT handles outbound connectivity. Optional EICE provides private worker management on TCP 50000. It has no separate hourly fee in the same AZ.
-- Phase 2 needs coordinated etcd membership and API endpoint changes; increasing node count alone is not HA.
-
-References: [Talos AWS guide](https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/aws), [Sidero Labs Terraform example](https://github.com/siderolabs/contrib/tree/main/examples/terraform/aws).
+This is a clean deployment workflow, not an in-place upgrade. Never reuse the old state with an active deployment. Changing machine user data can replace nodes. Protect the local machine configuration files and AWS user-data access.

@@ -38,7 +38,7 @@ resource "aws_vpc_security_group_ingress_rule" "admin" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "direct_api" {
-  count = !var.enable_api_nlb && var.admin_cidr != null ? 1 : 0
+  count = (!var.enable_api_nlb || var.allow_direct_api_admin) && var.admin_cidr != null ? 1 : 0
 
   security_group_id = aws_security_group.node["control-plane"].id
   cidr_ipv4         = var.admin_cidr

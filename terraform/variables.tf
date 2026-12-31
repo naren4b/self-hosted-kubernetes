@@ -204,7 +204,35 @@ variable "instance_connect_management_port" {
   default     = null
 
   validation {
-    condition     = var.instance_connect_management_port == null ? true : (var.instance_connect_management_port >= 1 && var.instance_connect_management_port <= 65535 && floor(var.instance_connect_management_port) == var.instance_connect_management_port)
-    error_message = "Use an integer TCP port from 1 to 65535."
+    condition     = var.instance_connect_management_port == null ? true : contains([22, 3389], var.instance_connect_management_port)
+    error_message = "EICE supports TCP 22 (SSH) or 3389 (RDP)."
   }
+}
+
+variable "provision_nodes" {
+  description = "Create EC2 nodes. Disable only for initial network and API endpoint provisioning."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "control_plane_user_data" {
+  description = "Optional initial configuration for control plane EC2 nodes."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "worker_user_data" {
+  description = "Optional initial configuration for worker EC2 nodes."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "allow_direct_api_admin" {
+  description = "Allow the trusted admin CIDR to access the control plane API directly even with an internal load balancer."
+  type        = bool
+  default     = false
+  nullable    = false
 }

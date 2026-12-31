@@ -5,7 +5,11 @@ TALOS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TF_DIR="$(cd "$TALOS_DIR/terraform" && pwd)"
 MODULE_DIR="$(cd "$TALOS_DIR/../terraform" && pwd)"
 VARS_FILE="$TALOS_DIR/terraform/terraform.tfvars"
-PLAN_FILE="$TALOS_DIR/terraform/talos.tfplan"
+PLAN_FILE="$TF_DIR/talos.tfplan"
+NETWORK_PLAN="$TF_DIR/network.tfplan"
+CONFIG_DIR="$(realpath -m "${TALOS_CONFIG_DIR:-$TALOS_DIR/.local/aws-userdata}")"
+KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.38.0}"
+umask 077
 AWS_REGION="${AWS_REGION:-ap-south-1}"
 TALOS_VERSION="${TALOS_VERSION:-v1.15.0}"
 
@@ -13,12 +17,88 @@ tf() {
   terraform -chdir="$TF_DIR" "$@"
 }
 
-# Each OS overlay has its own state and variables.
 check_vars() {
   if [[ ! -f "$VARS_FILE" ]]; then
     echo "Create $VARS_FILE from terraform.tfvars.example first." >&2
     return 1
   fi
+}
+
+init_and_validate() {
+  check_vars
+  tf init
+  terraform fmt "$VARS_FILE"
+  for file in "$MODULE_DIR"/*.tf; do
+    terraform fmt -check "$file"
+  done
+  tf fmt -check
+  tf validate
+}
+
+# These are installation stages, not a scale-down or migration procedure.
+no_deletions() {
+  if ! tf show -json "$1" | jq -e '[.resource_changes[]? | select(.change.actions | index("delete"))] | length == 0' >/dev/null; then
+    echo "Refusing installation plan containing deletes or replacements." >&2
+    return 1
+  fi
+}
+
+apply_plan() {
+  check_vars
+  no_deletions "$1"
+  tf show "$1"
+  read -r -p "Apply this saved plan and accept AWS charges? Type apply: " confirm
+  [[ "$confirm" == "apply" ]] || { echo "Cancelled."; return 1; }
+  tf apply "$1"
+}
+
+no_existing_nodes() {
+  local state
+  if state="$(tf state list 2>&1)"; then
+    if grep -q 'aws_instance.node\[' <<<"$state"; then
+      echo "Existing nodes found. Destroy using the original configuration or migrate state first." >&2
+      return 1
+    fi
+  elif [[ "$state" != *"No state file was found"* ]]; then
+    echo "$state" >&2
+    return 1
+  fi
+}
+
+api_endpoint() {
+  tf output -raw kubernetes_api_endpoint
+}
+
+check_configs() {
+  local file endpoint
+  for file in controlplane.yaml worker.yaml talosconfig api-endpoint; do
+    [[ -s "$CONFIG_DIR/$file" ]] || { echo "Missing $CONFIG_DIR/$file. Run config first." >&2; return 1; }
+  done
+  endpoint="$(api_endpoint)"
+  [[ "$(cat "$CONFIG_DIR/api-endpoint")" == "$endpoint" ]] || {
+    echo "Machine configuration is for a different API endpoint. Use a fresh configuration directory." >&2
+    return 1
+  }
+  for file in controlplane.yaml worker.yaml; do
+    talosctl validate --config "$CONFIG_DIR/$file" --mode cloud
+    if (( $(wc -c < "$CONFIG_DIR/$file") > 16384 )); then
+      echo "$file exceeds the EC2 user-data limit." >&2
+      return 1
+    fi
+  done
+}
+
+control_plane_addresses() {
+  public_ip="$(tf output -json nodes | jq -er '."control-plane-1".public_ip | select(length > 0)')"
+  private_ip="$(tf output -json nodes | jq -er '."control-plane-1".private_ip | select(length > 0)')"
+}
+
+configure_client() {
+  check_configs
+  control_plane_addresses
+  export TALOSCONFIG="$CONFIG_DIR/talosconfig"
+  talosctl config endpoint "$public_ip"
+  talosctl config node "$private_ip"
 }
 
 case "${1:-check}" in
@@ -42,49 +122,101 @@ case "${1:-check}" in
       --query 'Images[].{AMI:ImageId,Name:Name,Architecture:Architecture,RootDevice:RootDeviceName}' \
       --output table
     ;;
+  network-plan)
+    init_and_validate
+    no_existing_nodes
+    tf plan -var=provision_nodes=false -out="$NETWORK_PLAN"
+    chmod 600 "$NETWORK_PLAN"
+    no_deletions "$NETWORK_PLAN"
+    ;;
+  network-apply)
+    apply_plan "$NETWORK_PLAN"
+    api_endpoint
+    echo
+    ;;
+  config)
+    no_existing_nodes
+    endpoint="$(api_endpoint)"
+    cluster="$(tf output -raw cluster_name)"
+    dns="${endpoint#https://}"
+    dns="${dns%:6443}"
+    [[ ! -e "$CONFIG_DIR" ]] || {
+      echo "Configuration directory already exists: $CONFIG_DIR. Set TALOS_CONFIG_DIR to a new path for a new cluster." >&2
+      exit 1
+    }
+    mkdir -p "$CONFIG_DIR"
+    chmod 700 "$CONFIG_DIR"
+    (
+      cd "$CONFIG_DIR"
+      cat > time-server-patch.yaml <<'EOF'
+apiVersion: v1alpha1
+kind: TimeSyncConfig
+ntp:
+  servers:
+    - 169.254.169.123
+EOF
+      talosctl gen secrets -o secrets.yaml
+      talosctl gen config "$cluster" "$endpoint" \
+        --with-secrets secrets.yaml \
+        --kubernetes-version "$KUBERNETES_VERSION" \
+        --install-disk /dev/xvda \
+        --additional-sans "$dns" \
+        --config-patch @time-server-patch.yaml \
+        --with-docs=false \
+        --with-examples=false
+      printf '%s\n' "$endpoint" > api-endpoint
+      chmod 600 secrets.yaml controlplane.yaml worker.yaml talosconfig api-endpoint
+    )
+    check_configs
+    echo "Validated machine configurations in $CONFIG_DIR"
+    ;;
   plan)
-    check_vars
-    tf init
-    terraform fmt "$VARS_FILE"
-    terraform -chdir="$MODULE_DIR" fmt -check
-    tf fmt -check
-    tf validate
-    tf plan -out="$PLAN_FILE"
+    init_and_validate
+    check_configs
+    tf plan -var=provision_nodes=true -var="machine_config_dir=$CONFIG_DIR" -out="$PLAN_FILE"
+    chmod 600 "$PLAN_FILE"
+    no_deletions "$PLAN_FILE"
     ;;
   show)
     tf show "$PLAN_FILE"
     ;;
   apply)
-    check_vars
-    tf show "$PLAN_FILE"
-    read -r -p "Apply this saved plan and accept AWS charges? Type apply: " confirm
-    [[ "$confirm" == "apply" ]] || { echo "Cancelled."; exit 1; }
-    tf apply "$PLAN_FILE"
+    apply_plan "$PLAN_FILE"
     ;;
   output)
     tf output -json nodes | jq
-    tf output -raw kubernetes_api_endpoint
+    api_endpoint
     echo
     ;;
   verify)
-    public_ip="$(tf output -json nodes | jq -er '."control-plane-1".public_ip | select(length > 0)')"
-    # Read-only check of a fresh node in maintenance mode.
-    talosctl version --insecure --nodes "$public_ip"
+    configure_client
+    talosctl version
+    talosctl services
     ;;
-  worker-tunnel)
-    worker="${2:-worker-1}"
-    endpoint_id="$(tf output -raw instance_connect_endpoint_id)"
-    remote_port="$(tf output -raw instance_connect_management_port)"
-    worker_ip="$(tf output -json nodes | jq -er --arg worker "$worker" '.[$worker] | select(.role == "worker") | .private_ip')"
-    aws ec2-instance-connect open-tunnel \
-      --region "$AWS_REGION" \
-      --instance-connect-endpoint-id "$endpoint_id" \
-      --private-ip-address "$worker_ip" \
-      --remote-port "$remote_port" \
-      --local-port 50000
+  bootstrap)
+    configure_client
+    [[ ! -e "$CONFIG_DIR/bootstrapped" ]] || { echo "Bootstrap already completed for this configuration." >&2; exit 1; }
+    read -r -p "Bootstrap etcd once for this fresh cluster? Type bootstrap: " confirm
+    [[ "$confirm" == "bootstrap" ]] || { echo "Cancelled."; exit 1; }
+    talosctl bootstrap
+    touch "$CONFIG_DIR/bootstrapped"
+    ;;
+  kubeconfig)
+    configure_client
+    endpoint="$(api_endpoint)"
+    dns="${endpoint#https://}"
+    dns="${dns%:6443}"
+    talosctl kubeconfig "$CONFIG_DIR/kubeconfig" --merge=false
+    cluster="$(kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" config view --minify -o jsonpath='{.clusters[0].name}')"
+    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" config set-cluster "$cluster" \
+      --server="https://$public_ip:6443" --tls-server-name="$dns"
+    chmod 600 "$CONFIG_DIR/kubeconfig"
+    echo "Use: export KUBECONFIG=$CONFIG_DIR/kubeconfig"
+    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get nodes -o wide
+    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get pods -A
     ;;
   *)
-    echo "Usage: bash talos/install.sh [check|ami|plan|show|apply|output|verify|worker-tunnel [worker-name]]" >&2
+    echo "Usage: bash talos/install.sh [check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
     exit 2
     ;;
 esac

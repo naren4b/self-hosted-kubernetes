@@ -1,5 +1,5 @@
 locals {
-  nodes = merge(
+  nodes = var.provision_nodes ? merge(
     { for index in range(var.control_plane_count) : "control-plane-${index + 1}" => {
       role             = "control-plane"
       index            = index
@@ -16,7 +16,7 @@ locals {
       instance_profile = var.worker_instance_profile
       public_ip        = coalesce(var.worker_enable_public_ip, var.enable_public_ip)
     } }
-  )
+  ) : {}
 }
 
 resource "aws_instance" "node" {
@@ -29,6 +29,8 @@ resource "aws_instance" "node" {
   vpc_security_group_ids      = [aws_security_group.node[each.value.role].id]
   key_name                    = var.key_pair_name
   iam_instance_profile        = each.value.instance_profile
+  user_data                   = each.value.role == "control-plane" ? var.control_plane_user_data : var.worker_user_data
+  user_data_replace_on_change = (each.value.role == "control-plane" ? var.control_plane_user_data : var.worker_user_data) != null
 
   root_block_device {
     volume_type           = "gp3"

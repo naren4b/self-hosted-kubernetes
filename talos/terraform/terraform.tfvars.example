@@ -16,11 +16,9 @@ vpc_cidr                = "10.80.0.0/16"
 enable_public_ip        = true
 worker_enable_public_ip = false
 nat_gateway_mode        = "single"
-enable_api_nlb          = false
+enable_api_nlb          = true
 metadata_hop_limit      = 1
 admin_cidr              = "YOUR_PUBLIC_IP/32"
 admin_ports             = [50000] # Talos API
 
-# Optional private worker management through an IAM-authorized tunnel.
-enable_instance_connect_endpoint = true
-instance_connect_management_port = 50000
+# Use network-plan for the initial infrastructure-only stage.
