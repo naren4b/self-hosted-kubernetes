@@ -124,10 +124,16 @@ variable "worker_disk_size" {
 }
 
 variable "enable_public_ip" {
-  description = "Place nodes in public subnets and assign public IPs."
+  description = "Default node placement in public subnets with public IPs."
   type        = bool
   default     = false
   nullable    = false
+}
+
+variable "worker_enable_public_ip" {
+  description = "Override public IP and subnet selection for workers. Null inherits enable_public_ip."
+  type        = bool
+  default     = null
 }
 
 variable "nat_gateway_mode" {
