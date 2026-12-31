@@ -11,7 +11,7 @@ locals {
   primary_admin_port = try(tonumber(sort([for port in local.admin_ports : tostring(port)])[0]), null)
   admin_rules = {
     for pair in setproduct(local.node_roles, local.admin_ports) :
-    (pair[1] == local.primary_admin_port ? pair[0] : "${pair[0]}-${pair[1]}") => { role = pair[0], port = pair[1] }
+    (tonumber(pair[1]) == local.primary_admin_port ? pair[0] : "${pair[0]}-${pair[1]}") => { role = pair[0], port = tonumber(pair[1]) }
   }
 }
 
