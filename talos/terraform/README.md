@@ -1,77 +1,54 @@
-The [terraform/](https://github.com/naren4b/self-hosted-kubernetes/tree/main/terraform?utm_source=chatgpt.com) directory is the common infrastructure layer for both Ubuntu and Talos.
+# Talos on AWS: Phase 1 infrastructure
 
-## **1. Architecture**
+The shared [Terraform root](../../terraform/) owns AWS infrastructure. Only the Talos deployment inputs and cost information live here.
 
-terraform.tfvarsTerraformNetworkSecurity GroupsEC2 and EBSOptional NLBoutputs.tfTalos or Ubuntu Setup
+## Architecture
 
-## **2. Important files**
+```mermaid
+flowchart TD
+    A[Admin workstation] -->|50000 and 6443| CP
+    subgraph VPC[VPC 10.80.0.0/16 - Single AZ]
+        subgraph PUB[Public subnet 10.80.0.0/20]
+            CP[Talos control plane]
+            NAT[NAT Gateway]
+        end
+        subgraph PRIV[Private subnet 10.80.128.0/20]
+            W[Talos worker]
+        end
+        CP <-->|Private network| W
+        W --> NAT
+    end
+    CP --> IGW[Internet Gateway]
+    NAT --> IGW
+```
 
-| File               | Responsibility                                 |
-| ------------------ | ---------------------------------------------- |
-| `provider.tf`      | AWS provider, version, region and default tags |
-| `variables.tf`     | Input definitions, defaults and validation     |
-| `terraform.tfvars` | Your deployment-specific values                |
-| `network.tf`       | VPC, subnets, routes, Internet Gateway and NAT |
-| `security.tf`      | Security groups and access restrictions        |
-| `compute.tf`       | EC2 instances, AMI, disk and IMDSv2            |
-| `load-balancer.tf` | Optional Kubernetes API load balancer          |
-| `outputs.tf`       | IP addresses, node inventory and API endpoint  |
+One public control plane, one private worker, encrypted EBS, IMDSv2 and no API NLB. This is not HA.
 
-## **3. Network configuration**
+## Inputs and cost
 
-**VPC:&#x20;**`10.80.0.0/16`
+- [terraform.tfvars.example](terraform.tfvars.example): copy or move your local deployment inputs here as `terraform.tfvars`.
+- [cost.md](cost.md): Mumbai pricing estimate and cost structure.
+- [install.sh](../install.sh): step-by-step commands. Run from the repository root using the [Talos setup guide](../README.md).
 
-Single availability zone
+Existing users: move the current local tfvars here, keeping the same common Terraform root, backend and workspace. Do not move or recreate state.
 
-**Public subnet:&#x20;**`10.80.0.0/20`
+## Step 2: AMI
 
-**Talos EC2**
+Official stable Talos v1.15.0, Mumbai, AMD64: `ami-03869bcde1c97e61e`, root device `/dev/xvda`. Run the AMI lookup again if changing region or release.
 
-Public IP + Private IP
+## Step 3: Terraform plan
 
-Default route through Internet Gateway
+The original single-control-plane plan contained 21 additions. Adding a private worker and NAT added 4 resources (EC2, Elastic IP, NAT Gateway and private route), with no changes or destroys.
 
-**Private subnet:&#x20;**`10.80.128.0/20`
+## Step 4: Provision
 
-Empty in Phase 1. Available for future expansion.
+Both applies completed, with 25 total resource additions reported. One public control plane and one private worker were confirmed by the Terraform node inventory. Talos and Kubernetes configuration is not yet validated.
 
-The current code creates both public and private subnets, even though Phase 1 only uses the public subnet.
+## Security and future HA
 
-## **4. Security configuration**
+- TCP 50000 (Talos) and TCP 6443 (Kubernetes API) are restricted to the trusted admin CIDR. No SSH for Talos.
+- Cluster security groups permit internal node traffic.
+- NAT handles outbound connectivity. Private worker bootstrap still needs an approved VPC-connected management path.
+- Phase 2 needs coordinated etcd membership and API endpoint changes; increasing node count alone is not HA.
 
-| Port  | Purpose                     | Source                  |
-| ----- | --------------------------- | ----------------------- |
-| 50000 | Talos API                   | Admin IP                |
-| 6443  | Kubernetes API              | Admin IP                |
-| 22    | SSH                         | Not opened for Talos    |
-| All   | Internal node communication | Cluster security groups |
-
-EC2 also has encrypted gp3 storage and IMDSv2 protection.
-
-## **5. Important configuration switches**
-
-| Variable              | Phase 1 | Future HA profile |
-| --------------------- | ------- | ----------------- |
-| `az_count`            | 1       | 3                 |
-| `control_plane_count` | 1       | 3                 |
-| `worker_count`        | 0       | Configurable      |
-| `enable_public_ip`    | `true`  | `false`           |
-| `nat_gateway_mode`    | `none`  | `per_az`          |
-| `enable_api_nlb`      | `false` | `true`            |
-
-## **6. Terraform lifecycle**
-
-initvalidateplanapplyoutputStatedestroy
-
-| Command              | Purpose                          |
-| -------------------- | -------------------------------- |
-| `terraform init`     | Initialize backend and providers |
-| `terraform validate` | Validate configuration           |
-| `terraform plan`     | Preview infrastructure changes   |
-| `terraform apply`    | Create or modify infrastructure  |
-| `terraform output`   | Retrieve infrastructure details  |
-| `terraform destroy`  | Remove managed infrastructure    |
-
-**Boundary:** Terraform provisions the infrastructure and boots the Talos AMI. The `talos/` directory will handle machine configuration, Kubernetes bootstrap and cluster validation.
-
-Phase 2 requires coordinated etcd membership and API endpoint changes. Increasing the Terraform node count alone does not create an HA Kubernetes cluster.
+References: [Talos AWS guide](https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/aws), [Sidero Labs Terraform example](https://github.com/siderolabs/contrib/tree/main/examples/terraform/aws).
