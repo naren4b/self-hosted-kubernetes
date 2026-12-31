@@ -24,7 +24,7 @@ resource "aws_vpc" "cluster" {
 
   lifecycle {
     precondition {
-      condition     = length(local.admin_ports) == 0 || var.admin_cidr != null
+      condition     = length(var.admin_ports) == 0 || var.admin_cidr != null
       error_message = "Set a trusted admin_cidr when configuring management ports."
     }
     precondition {

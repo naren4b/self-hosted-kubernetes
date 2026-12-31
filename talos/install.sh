@@ -2,7 +2,8 @@
 set -euo pipefail
 
 TALOS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TF_DIR="$(cd "$TALOS_DIR/../terraform" && pwd)"
+TF_DIR="$(cd "$TALOS_DIR/terraform" && pwd)"
+MODULE_DIR="$(cd "$TALOS_DIR/../terraform" && pwd)"
 VARS_FILE="$TALOS_DIR/terraform/terraform.tfvars"
 PLAN_FILE="$TALOS_DIR/terraform/talos.tfplan"
 AWS_REGION="${AWS_REGION:-ap-south-1}"
@@ -12,16 +13,8 @@ tf() {
   terraform -chdir="$TF_DIR" "$@"
 }
 
-# Avoid mixing deployment profiles in the shared Terraform root.
+# Each OS overlay has its own state and variables.
 check_vars() {
-  local file
-  for file in "$TF_DIR/terraform.tfvars" "$TF_DIR/terraform.tfvars.json" \
-              "$TF_DIR/"*.auto.tfvars "$TF_DIR/"*.auto.tfvars.json; do
-    if [[ -f "$file" ]]; then
-      echo "Move the root variable file out of the shared directory: $file" >&2
-      return 1
-    fi
-  done
   if [[ ! -f "$VARS_FILE" ]]; then
     echo "Create $VARS_FILE from terraform.tfvars.example first." >&2
     return 1
@@ -53,9 +46,10 @@ case "${1:-check}" in
     check_vars
     tf init
     terraform fmt "$VARS_FILE"
+    terraform -chdir="$MODULE_DIR" fmt -check
     tf fmt -check
     tf validate
-    tf plan -var-file="$VARS_FILE" -out="$PLAN_FILE"
+    tf plan -out="$PLAN_FILE"
     ;;
   show)
     tf show "$PLAN_FILE"

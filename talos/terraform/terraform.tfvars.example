@@ -19,4 +19,4 @@ nat_gateway_mode        = "single"
 enable_api_nlb          = false
 metadata_hop_limit      = 1
 admin_cidr              = "YOUR_PUBLIC_IP/32"
-admin_ports             = [50000]
+admin_ports             = [50000] # Talos API

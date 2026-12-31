@@ -27,7 +27,7 @@ resource "aws_instance" "node" {
   subnet_id                   = each.value.public_ip ? aws_subnet.public[tostring(each.value.index % var.az_count)].id : aws_subnet.private[tostring(each.value.index % var.az_count)].id
   associate_public_ip_address = each.value.public_ip
   vpc_security_group_ids      = [aws_security_group.node[each.value.role].id]
-  key_name                    = var.key_pair_name != null ? var.key_pair_name : (var.node_os == "talos" ? null : var.ssh_key_name)
+  key_name                    = var.key_pair_name
   iam_instance_profile        = each.value.instance_profile
 
   root_block_device {

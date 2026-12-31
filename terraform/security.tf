@@ -4,14 +4,9 @@ locals {
     for pair in setproduct(local.node_roles, local.node_roles) :
     "${pair[0]}-from-${pair[1]}" => { target = pair[0], source = pair[1] }
   }
-  # Keep the original role-only rule keys for the first port to preserve state.
-  admin_ports = var.admin_ports != null ? var.admin_ports : (
-    var.node_os == null || var.admin_cidr == null ? toset([]) : toset([var.node_os == "ubuntu" ? 22 : 50000])
-  )
-  primary_admin_port = try(tonumber(sort([for port in local.admin_ports : tostring(port)])[0]), null)
   admin_rules = {
-    for pair in setproduct(local.node_roles, local.admin_ports) :
-    (tonumber(pair[1]) == local.primary_admin_port ? pair[0] : "${pair[0]}-${pair[1]}") => { role = pair[0], port = tonumber(pair[1]) }
+    for pair in setproduct(local.node_roles, var.admin_ports) :
+    "${pair[0]}-${pair[1]}" => { role = pair[0], port = tonumber(pair[1]) }
   }
 }
 

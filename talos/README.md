@@ -2,7 +2,7 @@
 
 ## Phase 1: AWS
 
-Use the common Terraform root and the [Talos profile](terraform/). Execute each stage separately and verify before proceeding.
+Use the [Talos Terraform overlay](terraform/), which calls the common module. Execute each stage separately and verify before proceeding.
 
 ### Step 1: Prerequisites
 
@@ -31,7 +31,7 @@ cp talos/terraform/terraform.tfvars.example talos/terraform/terraform.tfvars
 curl -4 -fsS https://ipconfig.io/
 ```
 
-Edit the local tfvars with your trusted admin IPv4 /32. New profiles use `admin_ports = [50000]`; existing profiles can retain their legacy `node_os` input. For the existing Talos deployment, move the existing root `terraform/terraform.tfvars` to `talos/terraform/terraform.tfvars` instead, without overwriting another profile. Keep the same root, backend, workspace and state. Use a separate working checkout and state for new clusters; the script refuses auto-loaded root tfvars to avoid mixing profiles.
+Edit the local tfvars with your trusted admin IPv4 /32 and confirm the AMI. The overlay defaults to management port 50000. Its state is independent of Ubuntu and the former common root. For a fresh deployment, do not copy the old Terraform state or reuse old machine secrets.
 
 ```bash
 bash talos/install.sh plan
@@ -57,6 +57,6 @@ This read-only check connects to the public control-plane Talos API before confi
 
 ### Current status
 
-The Phase 1 control plane is ready, etcd and the Kubernetes API are healthy, and CoreDNS and Flannel are running. The private worker configuration and join remain pending. Bootstrap etcd only once.
+The previous control plane was validated, then all 25 infrastructure resources were destroyed. Validate the new Terraform overlay before applying. The private worker join remains pending and requires an approved private access path. Bootstrap etcd only once per new cluster.
 
 Do not commit live tfvars, state, plans, machine secrets or credentials.

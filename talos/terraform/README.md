@@ -1,6 +1,6 @@
 # Talos on AWS: Phase 1 infrastructure
 
-The shared [Terraform root](../../terraform/) owns AWS infrastructure. Only the Talos deployment inputs and cost information live here.
+This is the Talos deployment root. It calls the shared [Terraform module](../../terraform/) and owns Talos-specific inputs, provider tags, outputs and state.
 
 ## Architecture
 
@@ -26,11 +26,11 @@ One public control plane, one private worker, encrypted EBS, IMDSv2 and no API N
 
 ## Inputs and cost
 
-- [terraform.tfvars.example](terraform.tfvars.example): copy or move your local deployment inputs here as `terraform.tfvars`.
+- [terraform.tfvars.example](terraform.tfvars.example): copy the example as `terraform.tfvars`.
 - [cost.md](cost.md): Mumbai pricing estimate and cost structure.
 - [install.sh](../install.sh): step-by-step commands. Run from the repository root using the [Talos setup guide](../README.md).
 
-Existing users: move the current local tfvars here, keeping the same common Terraform root, backend and workspace. Do not move or recreate state.
+Use a fresh local state or a dedicated backend. Do not copy state from the old common root. For an existing live deployment, plan state migration or destroy it with the old configuration before switching.
 
 ## Step 2: AMI
 
@@ -42,7 +42,7 @@ The original single-control-plane plan contained 21 additions. Adding a private 
 
 ## Step 4: Provision
 
-Both applies completed, with 25 total resource additions reported. One public control plane and one private worker were confirmed by the Terraform node inventory. The control plane is configured and ready. The private worker join is pending.
+The previous Phase 1 deployment had 25 resources and a healthy control plane. All 25 resources have now been destroyed. The new overlay plan and apply are pending.
 
 ## Security and future HA
 

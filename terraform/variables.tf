@@ -1,9 +1,3 @@
-variable "region" {
-  description = "AWS region."
-  type        = string
-  nullable    = false
-}
-
 variable "cluster_name" {
   description = "Unique cluster name."
   type        = string
@@ -12,17 +6,6 @@ variable "cluster_name" {
   validation {
     condition     = can(regex("^[a-z0-9][a-z0-9-]{0,19}$", var.cluster_name))
     error_message = "Use 1-20 lowercase letters, digits or hyphens, starting with a letter or digit."
-  }
-}
-
-variable "node_os" {
-  description = "Deprecated compatibility input for existing deployments. Omit for new profiles."
-  type        = string
-  default     = null
-
-  validation {
-    condition     = var.node_os == null ? true : contains(["ubuntu", "talos"], var.node_os)
-    error_message = "Choose ubuntu or talos."
   }
 }
 
@@ -166,12 +149,6 @@ variable "admin_cidr" {
   }
 }
 
-variable "ssh_key_name" {
-  description = "Deprecated key pair input. Use key_pair_name for new profiles."
-  type        = string
-  default     = null
-}
-
 variable "control_plane_instance_profile" {
   description = "Optional existing IAM instance profile for control plane nodes."
   type        = string
@@ -197,12 +174,13 @@ variable "metadata_hop_limit" {
 }
 
 variable "admin_ports" {
-  description = "TCP management ports from admin_cidr. Null preserves legacy input behavior; empty disables management ingress."
+  description = "TCP management ports from admin_cidr. Empty disables management ingress."
   type        = set(number)
-  default     = null
+  default     = []
+  nullable    = false
 
   validation {
-    condition     = var.admin_ports == null ? true : alltrue([for port in var.admin_ports : try(port >= 1 && port <= 65535 && floor(port) == port && port != 6443, false)])
+    condition     = alltrue([for port in var.admin_ports : try(port >= 1 && port <= 65535 && floor(port) == port && port != 6443, false)])
     error_message = "Use whole TCP port numbers from 1 to 65535, excluding 6443 (managed separately)."
   }
 }
