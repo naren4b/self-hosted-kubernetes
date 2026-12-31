@@ -206,11 +206,17 @@ EOF
     endpoint="$(api_endpoint)"
     dns="${endpoint#https://}"
     dns="${dns%:6443}"
-    talosctl kubeconfig "$CONFIG_DIR/kubeconfig" --merge=false
-    cluster="$(kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" config view --minify -o jsonpath='{.clusters[0].name}')"
-    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" config set-cluster "$cluster" \
+    # Generate and verify a fresh kubeconfig before replacing the previous local file.
+    kube_dir="$(mktemp -d "$CONFIG_DIR/.kubeconfig-XXXXXX")"
+    trap 'rm -f "$kube_dir/kubeconfig"; rmdir "$kube_dir"' EXIT
+    talosctl kubeconfig "$kube_dir/kubeconfig" --merge=false
+    cluster="$(kubectl --kubeconfig "$kube_dir/kubeconfig" config view --minify -o jsonpath='{.clusters[0].name}')"
+    kubectl --kubeconfig "$kube_dir/kubeconfig" config set-cluster "$cluster" \
       --server="https://$public_ip:6443" --tls-server-name="$dns"
-    chmod 600 "$CONFIG_DIR/kubeconfig"
+    kubectl --kubeconfig "$kube_dir/kubeconfig" get --raw='/readyz'
+    echo
+    chmod 600 "$kube_dir/kubeconfig"
+    mv -f "$kube_dir/kubeconfig" "$CONFIG_DIR/kubeconfig"
     echo "Use: export KUBECONFIG=$CONFIG_DIR/kubeconfig"
     kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get nodes -o wide
     kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get pods -A

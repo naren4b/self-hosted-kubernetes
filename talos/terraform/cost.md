@@ -9,9 +9,12 @@ Baseline estimate for the Phase 1 topology before NLB charges in Mumbai (ap-sout
 | NAT Gateway | 1 | $0.056/hour | $40.88 |
 | Public IPv4 | 2 (control plane and NAT EIP) | $0.005/hour | $7.30 |
 | **Baseline subtotal** | | | **$188.12** |
-| Internal Network Load Balancer | 1 | Regional hourly + NLCU | Additional |
+| Internal Network Load Balancer | 1 | $0.0239/hour | $17.45 |
+| **Fixed subtotal with NLB** | | | **$205.57** |
+| Example NLB usage | Average 1 NLCU | $0.006/NLCU-hour | $4.38 |
+| **Illustrative total at 1 NLCU** | | | **$209.95** |
 
-Baseline is approximately $6.18 per 24 hours, excluding the internal NLB and its capacity usage. Review the current Mumbai ELB pricing before applying.
+At 730 hours, the NLB adds about $17.45 plus capacity usage. Averaging 1 NLCU adds $4.38. The baseline without an NLB is $188.12, comparable to an Ubuntu/kubeadm deployment with identical AWS resources. This is an estimate rather than a measured bill. The fixed-private-IP Talos alternative is not implemented.
 
 ## Variable charges
 
@@ -30,6 +33,7 @@ Stopping EC2 does not stop EBS, NAT Gateway or allocated Elastic IP charges. The
 ## Pricing references
 
 - [AWS Elastic Load Balancing pricing](https://aws.amazon.com/elasticloadbalancing/pricing/)
+- [Mumbai NLB rate estimate](https://cloud-credits.org/prices/nlb/ap-south-1)
 - [AWS VPC pricing](https://aws.amazon.com/vpc/pricing/)
 - [AWS EBS pricing](https://aws.amazon.com/ebs/pricing/)
 - [AWS EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/)
