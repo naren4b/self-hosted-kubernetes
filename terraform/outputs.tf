@@ -20,7 +20,7 @@ output "kubernetes_api_endpoint" {
 }
 
 output "nodes" {
-  description = "Node inventory for the Ubuntu or Talos installation workflow."
+  description = "Node inventory for the next installation step."
   value = { for name, node in aws_instance.node : name => {
     id         = node.id
     role       = local.nodes[name].role

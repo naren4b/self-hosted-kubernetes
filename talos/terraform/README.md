@@ -42,7 +42,7 @@ The original single-control-plane plan contained 21 additions. Adding a private 
 
 ## Step 4: Provision
 
-Both applies completed, with 25 total resource additions reported. One public control plane and one private worker were confirmed by the Terraform node inventory. Talos and Kubernetes configuration is not yet validated.
+Both applies completed, with 25 total resource additions reported. One public control plane and one private worker were confirmed by the Terraform node inventory. The control plane is configured and ready. The private worker join is pending.
 
 ## Security and future HA
 

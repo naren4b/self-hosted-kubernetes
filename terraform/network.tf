@@ -24,6 +24,10 @@ resource "aws_vpc" "cluster" {
 
   lifecycle {
     precondition {
+      condition     = length(local.admin_ports) == 0 || var.admin_cidr != null
+      error_message = "Set a trusted admin_cidr when configuring management ports."
+    }
+    precondition {
       condition     = length(local.zones) == var.az_count
       error_message = "The selected region must have the requested number of availability zones."
     }

@@ -31,7 +31,7 @@ cp talos/terraform/terraform.tfvars.example talos/terraform/terraform.tfvars
 curl -4 -fsS https://ipconfig.io/
 ```
 
-Edit the local tfvars with your trusted admin IPv4 /32. For the existing Talos deployment, move the existing root `terraform/terraform.tfvars` to `talos/terraform/terraform.tfvars` instead, without overwriting another profile. Keep the same root, backend, workspace and state. Use a separate working checkout and state for new clusters; the script refuses auto-loaded root tfvars to avoid mixing profiles.
+Edit the local tfvars with your trusted admin IPv4 /32. New profiles use `admin_ports = [50000]`; existing profiles can retain their legacy `node_os` input. For the existing Talos deployment, move the existing root `terraform/terraform.tfvars` to `talos/terraform/terraform.tfvars` instead, without overwriting another profile. Keep the same root, backend, workspace and state. Use a separate working checkout and state for new clusters; the script refuses auto-loaded root tfvars to avoid mixing profiles.
 
 ```bash
 bash talos/install.sh plan
@@ -55,8 +55,8 @@ bash talos/install.sh verify
 
 This read-only check connects to the public control-plane Talos API before configuration. Verify the expected version. The first machine configuration must use a trusted maintenance certificate fingerprint from the node console. Plan secure access to the private worker before applying its configuration.
 
-### Next steps (pending)
+### Current status
 
-Generate and protect cluster secrets and machine configurations, configure the control plane and worker, bootstrap etcd once, retrieve kubeconfig and validate Kubernetes. Add commands to the script as each step is tested.
+The Phase 1 control plane is ready, etcd and the Kubernetes API are healthy, and CoreDNS and Flannel are running. The private worker configuration and join remain pending. Bootstrap etcd only once.
 
 Do not commit live tfvars, state, plans, machine secrets or credentials.

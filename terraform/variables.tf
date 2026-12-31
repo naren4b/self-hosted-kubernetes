@@ -16,18 +16,18 @@ variable "cluster_name" {
 }
 
 variable "node_os" {
-  description = "Operating system track."
+  description = "Deprecated compatibility input for existing deployments. Omit for new profiles."
   type        = string
-  nullable    = false
+  default     = null
 
   validation {
-    condition     = contains(["ubuntu", "talos"], var.node_os)
+    condition     = var.node_os == null ? true : contains(["ubuntu", "talos"], var.node_os)
     error_message = "Choose ubuntu or talos."
   }
 }
 
 variable "ami_id" {
-  description = "Reviewed, region-specific AMI ID for the selected OS."
+  description = "Reviewed, region-specific AMI ID."
   type        = string
   nullable    = false
 
@@ -167,7 +167,7 @@ variable "admin_cidr" {
 }
 
 variable "ssh_key_name" {
-  description = "Existing EC2 SSH key pair for Ubuntu. Ignored for Talos."
+  description = "Deprecated key pair input. Use key_pair_name for new profiles."
   type        = string
   default     = null
 }
@@ -194,4 +194,21 @@ variable "metadata_hop_limit" {
     condition     = contains([1, 2], var.metadata_hop_limit)
     error_message = "Choose 1 or 2."
   }
+}
+
+variable "admin_ports" {
+  description = "TCP management ports from admin_cidr. Null preserves legacy input behavior; empty disables management ingress."
+  type        = set(number)
+  default     = null
+
+  validation {
+    condition     = var.admin_ports == null ? true : alltrue([for port in var.admin_ports : try(port >= 1 && port <= 65535 && floor(port) == port && port != 6443, false)])
+    error_message = "Use whole TCP port numbers from 1 to 65535, excluding 6443 (managed separately)."
+  }
+}
+
+variable "key_pair_name" {
+  description = "Optional existing EC2 key pair name."
+  type        = string
+  default     = null
 }

@@ -11,22 +11,34 @@ flowchart TD
   D --> E[Common Platform Components]
 ```
 
+## Prerequisites
+
+- Git, Terraform 1.5 or later and AWS CLI.
+- AWS credentials with the required permissions.
+- A reviewed machine image and a trusted network access path.
+
 ## Setup
 
-| Step | Directory |
-| --- | --- |
-| 1. Provision infrastructure | [terraform](terraform/) |
-| 2A. Install Ubuntu Kubernetes | [ubuntu](ubuntu/) |
-| 2B. Install Talos Kubernetes | [talos](talos/) |
-| 3. Install common components | [platform](platform/) |
+1. Clone this repository.
+
+   ```bash
+   git clone https://github.com/naren4b/self-hosted-kubernetes.git
+   cd self-hosted-kubernetes
+   ```
+
+2. [Provision AWS infrastructure](terraform/).
+3. Choose one installation track: [Ubuntu + kubeadm](ubuntu/) or [Talos](talos/).
+4. [Install common platform components](platform/).
 
 Choose one OS track per cluster. The node count, instance type and disk size are controlled by deployment variables. Use separate Terraform state for each cluster and environment.
 
 ## Status
 
-Common AWS Terraform configuration is available for review. Ubuntu, Talos and platform installation workflows are pending. No infrastructure has been provisioned.
+Talos Phase 1 AWS infrastructure and the control plane have been deployed and checked. The private worker join, Ubuntu and platform workflows are pending. See [Talos](talos/) for the setup.
 
 ## References
+
+- [Kubernetes networking](docs/kubernetes-networking/)
 
 - [Kubeadm HA](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/)
 - [Talos AWS installation](https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/aws)

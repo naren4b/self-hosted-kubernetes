@@ -13,10 +13,9 @@ provider "aws" {
   region = var.region
 
   default_tags {
-    tags = {
+    tags = merge({
       Project = "self-hosted-kubernetes"
       Cluster = var.cluster_name
-      OS      = var.node_os
-    }
+    }, var.node_os == null ? {} : { OS = var.node_os })
   }
 }

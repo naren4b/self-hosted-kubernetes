@@ -1,6 +1,6 @@
 # Common AWS infrastructure
 
-One Terraform root for Ubuntu or Talos. It creates a dedicated VPC, public and private subnets, security groups, EC2 nodes, encrypted gp3 disks and an optional internal API load balancer.
+One Terraform root for any supported machine image. It creates a dedicated VPC, public and private subnets, security groups, EC2 nodes, encrypted gp3 disks and an optional internal API load balancer.
 
 | Profile | Control plane | Workers | Zones | Nodes | NAT | API |
 | --- | ---: | ---: | ---: | --- | --- | --- |
@@ -19,14 +19,14 @@ worker_count            = 1
 nat_gateway_mode        = "single"
 ```
 
-Omitting `worker_enable_public_ip` preserves the existing placement for all nodes. NAT provides outbound internet access and incurs charges; it does not provide inbound management access. Arrange a trusted VPC-connected path to bootstrap private nodes (TCP 50000 for Talos). Review the plan: changing an existing worker's subnet or public IP setting can replace it.
+Omitting `worker_enable_public_ip` preserves the existing placement for all nodes. NAT provides outbound internet access and incurs charges; it does not provide inbound management access. Arrange a trusted VPC-connected path to bootstrap private nodes. Review the plan: changing an existing worker's subnet or public IP setting can replace it.
 
 ## Plan
 
 ```bash
 cd terraform
 cp development.tfvars.example terraform.tfvars
-# Edit terraform.tfvars: select OS, reviewed regional AMI, admin CIDR and SSH key (Ubuntu).
+# Edit terraform.tfvars: set the reviewed AMI, trusted admin CIDR, ports and optional key pair.
 terraform init
 terraform fmt -check
 terraform validate
@@ -37,9 +37,13 @@ Review cost and the plan before running `terraform apply`. Then use `terraform o
 
 - Use a separate state for each cluster and a protected, locked remote backend before production.
 - Select a pinned AMI from a trusted owner. Confirm its OS, architecture and minimum disk size.
-- The API endpoint is private. Use a trusted network path (VPN, jump host or runner in the VPC). Public development nodes may be reached from the configured admin CIDR; Ubuntu needs an existing SSH key. Talos uses TCP 50000.
+- The API endpoint is private. Use a trusted network path (VPN, jump host or runner in the VPC). Public development nodes may be reached from the configured admin CIDR and explicitly configured management ports.
 - Private nodes need NAT or another outbound path for downloads. Single NAT is not HA. NAT, NLB, public IPv4 addresses and EC2 incur charges.
 - Keep VPC, pod and service networks separate. Node-to-node traffic and node egress are currently unrestricted by port. No node IAM role is created automatically.
-- Terraform does not install Kubernetes or configure Talos. Changing AMI, zone count, node count or disk settings may replace nodes or lose data. Plan etcd membership, drain and backups before changes.
+- Terraform does not install or configure Kubernetes. Changing AMI, zone count, node count or disk settings may replace nodes or lose data. Plan etcd membership, drain and backups before changes.
 
-Validation and live deployment are pending.
+## Existing profiles
+
+New deployments use generic `admin_ports` and `key_pair_name` inputs. Existing profiles may keep the deprecated `node_os` and `ssh_key_name` values for now, preserving their current tags, key pair and single management port. Do not replace an existing tfvars with an example. Review a plan against the existing state before any apply.
+
+The single-AZ Talos infrastructure has been deployed and its control plane validated. Changes in this PR need Terraform validation and a plan against the existing state.
