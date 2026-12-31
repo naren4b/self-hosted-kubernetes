@@ -8,8 +8,8 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
-  zones     = slice(sort(data.aws_availability_zones.available.names), 0, min(var.az_count, length(data.aws_availability_zones.available.names)))
-  zone_ids  = { for index, zone in local.zones : tostring(index) => zone }
+  zones    = slice(sort(data.aws_availability_zones.available.names), 0, min(var.az_count, length(data.aws_availability_zones.available.names)))
+  zone_ids = { for index, zone in local.zones : tostring(index) => zone }
   nat_zones = var.nat_gateway_mode == "per_az" ? local.zone_ids : (
     var.nat_gateway_mode == "single" ? { for key, zone in local.zone_ids : key => zone if key == "0" } : {}
   )
@@ -24,7 +24,7 @@ resource "aws_vpc" "cluster" {
 
   lifecycle {
     precondition {
-      condition     = length(var.admin_ports) == 0 || var.admin_cidr != null
+      condition     = length(local.admin_ports) == 0 || var.admin_cidr != null
       error_message = "Set a trusted admin_cidr when configuring management ports."
     }
     precondition {

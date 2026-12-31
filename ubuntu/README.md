@@ -15,4 +15,4 @@ Install Kubernetes on the provisioned Ubuntu nodes.
 3. Initialize the control plane and join additional nodes.
 4. Validate the cluster.
 
-Implementation pending.
+Implementation pending. Reuse proven code from [naren4b/kubernetes](https://github.com/naren4b/kubernetes) where suitable, without changing that repository.
