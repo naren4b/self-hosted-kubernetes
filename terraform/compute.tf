@@ -6,6 +6,7 @@ locals {
       instance_type    = var.control_plane_instance_type
       disk_size        = var.control_plane_disk_size
       instance_profile = var.control_plane_instance_profile
+      public_ip        = var.enable_public_ip
     } },
     { for index in range(var.worker_count) : "worker-${index + 1}" => {
       role             = "worker"
@@ -13,6 +14,7 @@ locals {
       instance_type    = var.worker_instance_type
       disk_size        = var.worker_disk_size
       instance_profile = var.worker_instance_profile
+      public_ip        = coalesce(var.worker_enable_public_ip, var.enable_public_ip)
     } }
   )
 }
@@ -22,8 +24,8 @@ resource "aws_instance" "node" {
 
   ami                         = var.ami_id
   instance_type               = each.value.instance_type
-  subnet_id                   = var.enable_public_ip ? aws_subnet.public[tostring(each.value.index % var.az_count)].id : aws_subnet.private[tostring(each.value.index % var.az_count)].id
-  associate_public_ip_address = var.enable_public_ip
+  subnet_id                   = each.value.public_ip ? aws_subnet.public[tostring(each.value.index % var.az_count)].id : aws_subnet.private[tostring(each.value.index % var.az_count)].id
+  associate_public_ip_address = each.value.public_ip
   vpc_security_group_ids      = [aws_security_group.node[each.value.role].id]
   key_name                    = var.node_os == "ubuntu" ? var.ssh_key_name : null
   iam_instance_profile        = each.value.instance_profile
