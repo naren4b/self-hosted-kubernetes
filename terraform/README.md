@@ -8,6 +8,19 @@ One Terraform root for Ubuntu or Talos. It creates a dedicated VPC, public and p
 | HA testing | 3 | 3 | 3 | Private | Single | Internal NLB |
 | Production | 3 | 3 | 3 | Private | Per zone | Internal NLB |
 
+## Optional private workers
+
+For a public control plane and private workers in a single AZ:
+
+```hcl
+enable_public_ip        = true
+worker_enable_public_ip = false
+worker_count            = 1
+nat_gateway_mode        = "single"
+```
+
+Omitting `worker_enable_public_ip` preserves the existing placement for all nodes. NAT provides outbound internet access and incurs charges; it does not provide inbound management access. Arrange a trusted VPC-connected path to bootstrap private nodes (TCP 50000 for Talos). Review the plan: changing an existing worker's subnet or public IP setting can replace it.
+
 ## Plan
 
 ```bash
