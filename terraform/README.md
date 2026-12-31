@@ -21,6 +21,21 @@ nat_gateway_mode        = "single"
 
 Omitting `worker_enable_public_ip` preserves the existing placement for all nodes. NAT provides outbound internet access and incurs charges; it does not provide inbound management access. Arrange a trusted VPC-connected path to bootstrap private nodes (TCP 50000 for Talos). Review the plan: changing an existing worker's subnet or public IP setting can replace it.
 
+## Optional worker management endpoint
+
+Use an EC2 Instance Connect Endpoint (EICE) for IAM-authorized TCP access to workers without public IPs or a bastion.
+
+```hcl
+enable_instance_connect_endpoint = true
+instance_connect_management_port = 22
+```
+
+Set the management port to the required service port. The endpoint is in the first private subnet and can reach only the worker security group on that port. No inbound rule is needed on the endpoint. It does not replace NAT for outbound access.
+
+Grant the operator `ec2-instance-connect:OpenTunnel` on the endpoint ARN, restricted by `ec2-instance-connect:remotePort` and `ec2-instance-connect:privateIpAddress` as appropriate. The operator may also need `ec2:DescribeInstances` and `ec2:DescribeInstanceConnectEndpoints`. IAM permissions are managed separately, not attached to node roles. The provisioning identity needs endpoint creation permissions and permission to create its service-linked role if missing.
+
+The endpoint has no separate hourly charge; cross-AZ data transfer may incur charges. Check endpoint quotas before enabling it. See [AWS EICE documentation](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-with-ec2-instance-connect-endpoint.html) and [IAM permissions](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/permissions-for-ec2-instance-connect-endpoint.html).
+
 ## Plan
 
 ```bash
