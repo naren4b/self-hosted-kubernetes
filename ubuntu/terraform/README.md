@@ -17,3 +17,5 @@ terraform plan -out=ubuntu.tfplan
 ```
 
 Review the plan and AWS cost before applying. Use a trusted network path to access the private worker, for example SSH through an authorized jump host. This overlay has independent state; never copy Talos or old common-root state here.
+
+Optional: enable `enable_instance_connect_endpoint = true` with `instance_connect_management_port = 22` for IAM-authorized SSH tunnelling to workers. See the [shared module](../../terraform/) for IAM and cost behavior.

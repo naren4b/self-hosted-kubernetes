@@ -191,3 +191,22 @@ variable "admin_ports" {
   }
 }
 
+
+variable "enable_instance_connect_endpoint" {
+  description = "Create an IAM-authorized TCP endpoint for worker management."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "instance_connect_management_port" {
+  description = "Single TCP management port allowed from the endpoint to workers."
+  type        = number
+  default     = 50000
+  nullable    = false
+
+  validation {
+    condition     = (var.instance_connect_management_port >= 1 && var.instance_connect_management_port <= 65535 && floor(var.instance_connect_management_port) == var.instance_connect_management_port)
+    error_message = "Use an integer TCP port from 1 to 65535."
+  }
+}
