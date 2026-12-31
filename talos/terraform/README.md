@@ -29,3 +29,23 @@ Use [install.sh](../install.sh) as documented in the [setup guide](../README.md)
 See [cost.md](cost.md) for the additional NLB cost. No public worker IP or SSH key is required. The official guide uses an Auto Scaling Group; this initial lab retains fixed worker counts and uses an internal rather than internet-facing NLB.
 
 This is a clean deployment workflow, not an in-place upgrade. Never reuse the old state with an active deployment. Changing machine user data can replace nodes. Protect the local machine configuration files and AWS user-data access.
+
+## API endpoint decision
+
+The kubelet on each worker needs a stable Kubernetes API endpoint, not the IP of a specific control-plane instance.
+
+```mermaid
+flowchart LR
+    W[Private workers] -->|TCP 6443| E[Stable endpoint]
+    E --> C[Control plane]
+    E -.-> H[Future additional control planes]
+```
+
+| Pattern | Use case | Trade-off |
+| --- | --- | --- |
+| Predetermined private IP | Single control plane | No NLB hourly cost; IP must be available and maintained if replacing the node |
+| Internal NLB | AWS HA control planes | Stable DNS and healthy target routing; ongoing hourly and capacity charges |
+| VIP or local load balancer | Suitable on-premises HA networks | Depends on network design and operator-managed availability |
+| Managed API endpoint | EKS | AWS manages the control-plane endpoint |
+
+The validated Phase 1 uses the internal NLB. A fixed-private-IP variant without an NLB is a proposed cost optimization, not implemented or validated. Changing endpoints on a live cluster requires a separate migration plan.

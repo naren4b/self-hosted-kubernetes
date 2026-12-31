@@ -73,7 +73,26 @@ kubectl get nodes -o wide
 kubectl get pods -A
 ```
 
-The private NLB DNS name remains the cluster API endpoint. The lab kubeconfig connects to the public control-plane IP from the trusted admin CIDR, while verifying the certificate against the NLB DNS name. No TLS verification is disabled. If using a custom config directory, use its kubeconfig path instead.
+The kubeconfig step can be repeated: a new file is generated and its TLS/API access is verified before replacing the local kubeconfig. The private NLB DNS name remains the cluster API endpoint. The lab kubeconfig connects to the public control-plane IP from the trusted admin CIDR, while verifying the certificate against the NLB DNS name. No TLS verification is disabled. If using a custom config directory, use its kubeconfig path instead.
+
+## Phase 1 validation (2026-12-31)
+
+| Check | Observed result |
+| --- | --- |
+| Network and NLB plan/apply | 32 resources added |
+| EC2 and NLB attachment plan/apply | 3 resources added |
+| Talos version | v1.15.0, both nodes authenticated |
+| Machine configuration | Both nodes booted from EC2 user data |
+| etcd | One healthy control-plane member |
+| Kubernetes version | v1.38.0 |
+| Kubernetes API | readyz passed |
+| Node status | 1 control plane and 1 private worker Ready |
+| System pods | CoreDNS, Flannel, kube-proxy and control-plane pods Running |
+| Talos health command | etcd, API, memory, disks, diagnostics, kubelet and boot-sequence checks passed; final Kubernetes-report check still pending in the captured output |
+
+The initial EICE attempt failed because AWS rejected TCP 50000. A temporary relay pod was explored but is not part of the final design. The official user-data approach joined the private worker without either workaround.
+
+This validates the single-AZ lab, not production HA or workload performance.
 
 ## Cleanup
 
