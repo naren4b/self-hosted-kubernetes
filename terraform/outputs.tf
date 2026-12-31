@@ -16,7 +16,7 @@ output "node_security_group_ids" {
 
 output "kubernetes_api_endpoint" {
   description = "Private endpoint to use when bootstrapping the cluster."
-  value       = "https://${var.enable_api_nlb ? aws_lb.api[0].dns_name : aws_instance.node["control-plane-1"].private_ip}:6443"
+  value       = var.enable_api_nlb ? "https://${aws_lb.api[0].dns_name}:6443" : try("https://${aws_instance.node["control-plane-1"].private_ip}:6443", null)
 }
 
 output "nodes" {

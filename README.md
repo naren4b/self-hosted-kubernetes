@@ -34,7 +34,7 @@ Choose one OS track per cluster. The node count, instance type and disk size are
 
 ## Status
 
-The previous Talos Phase 1 control plane was validated and all 25 resources were destroyed. The new overlay layout is for a fresh deployment; its Terraform plan and apply are pending. The private worker join, Ubuntu installation and platform workflows remain pending.
+The Talos AWS workflow now uses boot-time machine configurations and a stable internal API NLB. The previous manual-config lab is not compatible with this clean deployment workflow. Live validation of the new workflow is pending, as are Ubuntu installation and common platform workflows.
 
 ## References
 

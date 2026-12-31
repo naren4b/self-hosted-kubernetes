@@ -138,10 +138,15 @@ variable "nat_gateway_mode" {
 }
 
 variable "enable_api_nlb" {
-  description = "Create an internal Network Load Balancer for the Kubernetes API."
+  description = "The staged Talos AWS installation requires a stable internal API load balancer."
   type        = bool
   default     = true
   nullable    = false
+
+  validation {
+    condition     = var.enable_api_nlb
+    error_message = "The staged Talos installation requires enable_api_nlb = true."
+  }
 }
 
 variable "admin_cidr" {
@@ -191,22 +196,15 @@ variable "admin_ports" {
   }
 }
 
-
-variable "enable_instance_connect_endpoint" {
-  description = "Create an IAM-authorized TCP endpoint for worker management."
+variable "provision_nodes" {
+  description = "Launch Talos EC2 nodes. Disable only for the initial network plan."
   type        = bool
-  default     = false
+  default     = true
   nullable    = false
 }
 
-variable "instance_connect_management_port" {
-  description = "Single TCP management port allowed from the endpoint to workers."
-  type        = number
-  default     = 50000
-  nullable    = false
-
-  validation {
-    condition     = (var.instance_connect_management_port >= 1 && var.instance_connect_management_port <= 65535 && floor(var.instance_connect_management_port) == var.instance_connect_management_port)
-    error_message = "Use an integer TCP port from 1 to 65535."
-  }
+variable "machine_config_dir" {
+  description = "Local directory containing validated machine configs. Null uses the default local directory."
+  type        = string
+  default     = null
 }

@@ -34,8 +34,14 @@ Do not run plan, apply or destroy here. Existing users must destroy the old depl
 
 ## Optional worker management
 
-Enable EICE in an OS overlay and set the required TCP port. The endpoint is placed in the first private subnet and can reach only the worker security group on that port. No inbound rule is needed on the endpoint. It is not a replacement for NAT.
+Enable EICE only for an OS with SSH or RDP. AWS rejected custom port 50000 in the Talos lab; the module accepts ports 22 and 3389 only. The endpoint is placed in the first private subnet and can reach only the worker security group on that port. No inbound rule is needed on the endpoint. It is not a replacement for NAT.
 
 The operator requires `ec2-instance-connect:OpenTunnel` scoped to the endpoint ARN, preferably with `ec2-instance-connect:remotePort` and `ec2-instance-connect:privateIpAddress` conditions. The provisioning identity needs endpoint creation permissions and permission to create the service-linked role if absent. IAM policies are managed separately; no node IAM permission is added.
 
 No additional hourly endpoint charge. Cross-AZ data transfer can incur charges. See [AWS EICE documentation](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-with-ec2-instance-connect-endpoint.html) and [IAM permissions](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/permissions-for-ec2-instance-connect-endpoint.html).
+
+## Staged provisioning
+
+Overlays that need a stable endpoint before launching nodes can set `provision_nodes = false` with the API NLB enabled, then supply generic `control_plane_user_data` and `worker_user_data` when enabling nodes. The default is unchanged for other overlays.
+
+User data is sensitive when it contains credentials. Restrict access to EC2 user data, Terraform state and saved plans. Changing non-empty user data can replace an EC2 instance; this is not a configuration-update method for a running cluster.
