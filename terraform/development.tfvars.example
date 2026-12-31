@@ -24,3 +24,7 @@ metadata_hop_limit = 1
 # Optional: public control plane with private workers.
 # worker_enable_public_ip = false
 # Set nat_gateway_mode = "single" above for private worker internet egress.
+
+# Optional: IAM-authorized worker management without a public IP.
+# enable_instance_connect_endpoint = true
+# instance_connect_management_port = 22
