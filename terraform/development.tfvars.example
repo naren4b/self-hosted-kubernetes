@@ -20,3 +20,7 @@ enable_public_ip   = true
 nat_gateway_mode   = "none"
 enable_api_nlb     = false
 metadata_hop_limit = 1
+
+# Optional: public control plane with private workers.
+# worker_enable_public_ip = false
+# Set nat_gateway_mode = "single" above for private worker internet egress.
