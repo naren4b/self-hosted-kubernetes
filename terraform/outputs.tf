@@ -29,3 +29,13 @@ output "nodes" {
     public_ip  = node.public_ip
   } }
 }
+
+output "instance_connect_endpoint_id" {
+  description = "Optional EC2 Instance Connect Endpoint ID for worker management."
+  value       = one(aws_ec2_instance_connect_endpoint.worker[*].id)
+}
+
+output "instance_connect_management_port" {
+  description = "Management port of the enabled endpoint."
+  value       = var.enable_instance_connect_endpoint ? var.instance_connect_management_port : null
+}

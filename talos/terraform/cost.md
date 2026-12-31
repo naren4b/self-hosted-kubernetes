@@ -8,6 +8,7 @@ Estimate for the deployed topology in Mumbai (ap-south-1), as of 2026-12-31. On-
 | Encrypted gp3 EBS | 100 GiB (2 x 50) | $0.0912/GiB-month | $9.12 |
 | NAT Gateway | 1 | $0.056/hour | $40.88 |
 | Public IPv4 | 2 (control plane and NAT EIP) | $0.005/hour | $7.30 |
+| Optional EICE | 1 | $0/hour | $0.00 |
 | **Estimated fixed total** | | | **$188.12** |
 
 Approximately $6.18 per 24 hours, assuming all resources remain allocated. Rounded values.
@@ -16,6 +17,7 @@ Approximately $6.18 per 24 hours, assuming all resources remain allocated. Round
 
 - NAT data processing: $0.056/GB, including inbound and outbound bytes processed. For example, 100 GB adds $5.60.
 - Internet data transfer out, where applicable.
+- EICE has no separate hourly charge; cross-AZ data transfer can incur charges.
 - T3 surplus CPU credits, if applicable.
 - Optional EBS snapshots or performance above the gp3 baseline.
 
@@ -27,6 +29,7 @@ Stopping EC2 does not stop EBS, NAT Gateway or allocated Elastic IP charges. The
 
 ## Pricing references
 
+- [AWS EICE pricing](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-with-ec2-instance-connect-endpoint.html)
 - [AWS VPC pricing](https://aws.amazon.com/vpc/pricing/)
 - [AWS EBS pricing](https://aws.amazon.com/ebs/pricing/)
 - [AWS EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/)

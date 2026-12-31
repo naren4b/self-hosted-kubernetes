@@ -55,8 +55,25 @@ bash talos/install.sh verify
 
 This read-only check connects to the public control-plane Talos API before configuration. Verify the expected version. The first machine configuration must use a trusted maintenance certificate fingerprint from the node console. Plan secure access to the private worker before applying its configuration.
 
+### Step 6: Private worker access
+
+For the private worker profile, enable the optional EICE in the local tfvars:
+
+```hcl
+enable_instance_connect_endpoint = true
+instance_connect_management_port = 50000
+```
+
+Review the saved plan before applying. An existing cluster should add four resources with no EC2 changes. The operator requires IAM permission to open the tunnel.
+
+```bash
+bash talos/install.sh worker-tunnel
+```
+
+Keep the tunnel running. In a second terminal, verify the worker maintenance API with `talosctl version --insecure --nodes 127.0.0.1`. Obtain and verify its maintenance certificate fingerprint from the EC2 console before applying any configuration. Stop the tunnel when done.
+
 ### Current status
 
-The previous control plane was validated, then all 25 infrastructure resources were destroyed. Validate the new Terraform overlay before applying. The private worker join remains pending and requires an approved private access path. Bootstrap etcd only once per new cluster.
+The previous 25 resources were destroyed. The new Terraform overlay was applied and the control-plane and worker inventory confirmed. EICE provisioning and worker configuration remain pending. Bootstrap etcd only once per new cluster.
 
 Do not commit live tfvars, state, plans, machine secrets or credentials.

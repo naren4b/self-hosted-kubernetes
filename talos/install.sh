@@ -71,8 +71,20 @@ case "${1:-check}" in
     # Read-only check of a fresh node in maintenance mode.
     talosctl version --insecure --nodes "$public_ip"
     ;;
+  worker-tunnel)
+    worker="${2:-worker-1}"
+    endpoint_id="$(tf output -raw instance_connect_endpoint_id)"
+    remote_port="$(tf output -raw instance_connect_management_port)"
+    worker_ip="$(tf output -json nodes | jq -er --arg worker "$worker" '.[$worker] | select(.role == "worker") | .private_ip')"
+    aws ec2-instance-connect open-tunnel \
+      --region "$AWS_REGION" \
+      --instance-connect-endpoint-id "$endpoint_id" \
+      --private-ip-address "$worker_ip" \
+      --remote-port "$remote_port" \
+      --local-port 50000
+    ;;
   *)
-    echo "Usage: bash talos/install.sh [check|ami|plan|show|apply|output|verify]" >&2
+    echo "Usage: bash talos/install.sh [check|ami|plan|show|apply|output|verify|worker-tunnel [worker-name]]" >&2
     exit 2
     ;;
 esac

@@ -21,3 +21,7 @@ enable_api_nlb          = false
 metadata_hop_limit      = 1
 admin_cidr              = "YOUR_PUBLIC_IP/32"
 admin_ports             = [22] # SSH
+
+# Optional private worker management through an IAM-authorized tunnel.
+enable_instance_connect_endpoint = false
+instance_connect_management_port = 22
