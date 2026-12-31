@@ -8,8 +8,8 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
-  zones     = slice(sort(data.aws_availability_zones.available.names), 0, min(var.az_count, length(data.aws_availability_zones.available.names)))
-  zone_ids  = { for index, zone in local.zones : tostring(index) => zone }
+  zones    = slice(sort(data.aws_availability_zones.available.names), 0, min(var.az_count, length(data.aws_availability_zones.available.names)))
+  zone_ids = { for index, zone in local.zones : tostring(index) => zone }
   nat_zones = var.nat_gateway_mode == "per_az" ? local.zone_ids : (
     var.nat_gateway_mode == "single" ? { for key, zone in local.zone_ids : key => zone if key == "0" } : {}
   )
