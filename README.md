@@ -28,6 +28,6 @@ Follow the selected track's prerequisites and setup. Keep separate Terraform sta
 ## References
 
 - [Shared Terraform module](terraform/)
-- [Talos Day 2 operations](talos/day2-operations.md)
+- [Talos cluster lifecycle management](talos/cluster-lifecycle.md)
 - [Common platform and optional add-ons](platform/)
 - [Networking design reference](docs/kubernetes-networking/)

@@ -6,7 +6,7 @@ Read [AGENTS.md](../../../AGENTS.md). Use simple English and the owner's [writin
 | --- | --- |
 | Installation and lifecycle | [Greenfield](../../skills/kubernetes-greenfield/SKILL.md) |
 | Errors, access and readiness | [Troubleshooting](../../skills/kubernetes-troubleshoot/SKILL.md) |
-| Upgrades, rotation, scaling and backup | [Day 2](../../skills/kubernetes-day2/SKILL.md) |
+| Upgrades, rotation, scaling and backup | [Cluster lifecycle](../../skills/kubernetes-day2/SKILL.md) |
 
 Use the [Talos setup guide](../../../talos/README.md) for current versions, commands and validation evidence. Ubuntu Kubernetes installation is pending. Keep optional platform add-ons independent of the base installer.
 

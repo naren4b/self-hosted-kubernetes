@@ -109,4 +109,23 @@ plan "$worker" '["delete"]' > "$tmp/plan.json"
 if (scale_workers); then exit 1; fi
 [[ ! -e "$tmp/applied" && -e "$tmp/drained" ]]
 
-echo "Day 2 safety tests passed."
+
+# Prefer the reachable public endpoint and verify TLS using that endpoint's host.
+(
+  public_ip=198.51.100.1
+  unset K8S_UPGRADE_ENDPOINT
+  kube() {
+    [[ "$*" == '--request-timeout=15s --server=https://198.51.100.1:6443 --tls-server-name=198.51.100.1 get --raw=/readyz' ]]
+  }
+  [[ "$(upgrade_endpoint)" == https://198.51.100.1:6443 ]]
+  K8S_UPGRADE_ENDPOINT=https://api.example.test:6443
+  kube() {
+    [[ "$*" == '--request-timeout=15s --server=https://api.example.test:6443 --tls-server-name=api.example.test get --raw=/readyz' ]]
+  }
+  [[ "$(upgrade_endpoint)" == "$K8S_UPGRADE_ENDPOINT" ]]
+  if (K8S_UPGRADE_ENDPOINT=http://api.example.test:6443; upgrade_endpoint); then exit 1; fi
+  kube() { return 1; }
+  if (upgrade_endpoint); then exit 1; fi
+)
+
+echo "Cluster lifecycle safety tests passed."
