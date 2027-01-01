@@ -54,6 +54,7 @@ For diagnostics: `talosctl -n "$NODE_IP" service`, `talosctl -n "$NODE_IP" logs 
 Use a valid os:admin credential. Set OPS_DIR to a new protected directory outside Git (inside talos/.local is suitable). Retain a working admin credential until the new one is tested.
 
 ```bash
+mkdir -m 700 -p "$OPS_DIR"
 talosctl -n "$CP_IP" config new "$OPS_DIR/talosconfig-new" \
   --roles os:admin --crt-ttl 720h
 talosctl --talosconfig "$OPS_DIR/talosconfig-new" \
@@ -78,7 +79,7 @@ talosctl -n "$CP_IP" rotate-ca --dry-run=true \
 # Kubernetes API CA
 talosctl -n "$CP_IP" rotate-ca --dry-run=true \
   --talos=false --kubernetes=true
-# etcd CA (v1.15+ machine configuration with EtcdCAConfig)
+# etcd CA (v1.15+ machine configuration with EtcdCAConfig and EtcdMemberConfig)
 talosctl -n "$CP_IP" rotate-ca --dry-run=true \
   --talos=false --kubernetes=false --etcd=true
 ```
