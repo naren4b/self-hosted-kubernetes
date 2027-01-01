@@ -29,11 +29,18 @@ EC2 user data configures Talos OS automatically, but does not initialize etcd fo
 
 ```mermaid
 flowchart TD
-    A[EC2 boots Talos] --> B[Reads machine config from user data]
-    B --> C[Authenticated Talos API ready]
-    C --> D[talosctl bootstrap]
-    D --> E[Initialize etcd]
-    E --> F[Kubernetes cluster operational]
+    A[Talos OS boots] --> B{Machine configuration available?}
+    B -->|No| C[Maintenance mode]
+    C --> D[Receive configuration]
+    B -->|Yes| E[Configured mode]
+    D --> E
+    E --> F[Start required node services]
+    F --> G{New cluster?}
+    G -->|Yes| H[talosctl bootstrap on one control plane]
+    H --> I[Initialize etcd]
+    I --> J[Kubernetes operational]
+    G -->|No| K[Join or rejoin existing cluster]
+    K --> J
 ```
 
 ```bash
