@@ -2,6 +2,60 @@
 
 Follow the [Talos AWS installation guide](https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/aws) using the [Talos Terraform overlay](terraform/). Machine configuration is supplied at EC2 launch through user data.
 
+## Why Talos?
+
+Talos extends the declarative Kubernetes model to the operating system. A node is managed through a machine configuration and an authenticated API rather than through SSH sessions and package installation.
+
+```mermaid
+flowchart TD
+    subgraph A["Ubuntu + kubeadm"]
+        A1[General-purpose Linux] --> A2[Configure OS]
+        A2 --> A3[Install container runtime]
+        A3 --> A4[Install Kubernetes packages]
+        A4 --> A5[kubeadm init or join]
+    end
+    subgraph B["Talos + talosctl"]
+        B1[Talos image] --> B2[Supply machine configuration]
+        B2 --> B3[Bootstrap the control plane once]
+        B2 --> B4[Workers join the cluster]
+    end
+```
+
+| Feature | Ubuntu + kubeadm | Talos + talosctl |
+| --- | --- | --- |
+| OS | General-purpose Linux | Kubernetes-specific Linux |
+| Node administration | SSH, shell, automation | Authenticated API |
+| Configuration | Scripts, Ansible, configuration files | Declarative machine configuration |
+| OS filesystem | Mutable by default | Immutable system image |
+| Container runtime | Installed separately | Integrated containerd |
+| Security | Host hardening and access controls | Minimal OS, no interactive shell or SSH |
+| Configuration drift | Managed with configuration tools | Reduced by image and configuration model |
+| OS upgrades | Typically package-based | Image-based |
+| Kubernetes lifecycle | kubeadm and supporting tools | talosctl |
+| Troubleshooting | Linux commands | Talos API and diagnostics |
+
+### Lifecycle boundaries
+
+```mermaid
+flowchart TD
+    A["Terraform: infrastructure lifecycle"] --> B["VPC, compute, networking, storage"]
+    C["talosctl: node and cluster lifecycle"] --> D["Machine config, bootstrap, upgrades, diagnostics"]
+    E["kubectl / Argo CD: workload lifecycle"] --> F["Deploy, scale, reconcile applications"]
+    B --> D --> F
+```
+
+- **Security:** Smaller host attack surface; machine secrets, API access and workload security still need protection.
+- **Speed:** Fewer manual OS and Kubernetes installation steps.
+- **Scale and reliability:** Repeatable node configurations reduce drift and manual errors.
+- **Control:** The platform team retains ownership of the self-hosted cluster.
+- **Cost:** Standardization may reduce operational overhead; infrastructure costs still depend on topology and usage.
+
+The DC Bootstrap goal is to reuse the Talos lifecycle across EC2, bare metal, private cloud, edge and regional data centers. Infrastructure provisioning and machine configuration delivery vary by environment. Phase 1 validates only the AWS EC2 path; Argo CD, other environments and HA are future work.
+
+**Trade-offs:** Host troubleshooting moves from SSH to the Talos API. Arbitrary host packages are not installed in the usual way; supported system extensions and custom images are available. The team still owns HA, etcd backups, disaster recovery, upgrades, access control and application security. Ubuntu with kubeadm remains a valid option when general-purpose host flexibility is required.
+
+References: [Talos FAQs](https://docs.siderolabs.com/talos/v1.15/troubleshooting/faqs), [machine configuration](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/editing-machine-configuration), [OS upgrades](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/lifecycle-management/upgrading-talos).
+
 ## Prerequisites
 
 AWS CLI, Terraform, curl, jq, talosctl v1.15.0 and kubectl v1.38.0. Use an AWS identity with required EC2 and ELB permissions.
