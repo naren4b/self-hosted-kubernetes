@@ -122,7 +122,7 @@ cleanup_cluster() {
   read -r -p "Confirm the selected cluster is destroyed and required backups are retained. Remove local generated files? Type cleanup: " confirm
   [[ "$confirm" == "cleanup" ]] || { echo "Cancelled."; return 1; }
   if [[ -d "$CONFIG_DIR" ]]; then
-    rm -f -- "$CONFIG_DIR/"{time-server-patch.yaml,cni,secrets.yaml,controlplane.yaml,worker.yaml,talosconfig,api-endpoint,bootstrapped,kubeconfig}
+    rm -f -- "$CONFIG_DIR/"{time-server-patch.yaml,cni,secrets.yaml,controlplane.yaml,worker.yaml,talosconfig,api-endpoint,bootstrapped,kubeconfig,day2-upgrade}
     if ! rmdir -- "$CONFIG_DIR"; then
       echo "Configuration directory retained because it is not empty or cannot be removed. Preserve remaining files or choose a fresh configuration directory." >&2
       return 1
@@ -299,6 +299,8 @@ wait_expected_nodes() {
   kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" --request-timeout=10s get nodes -o wide || true
   return 1
 }
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return; fi
 
 case "${1:-check}" in
   provision)
