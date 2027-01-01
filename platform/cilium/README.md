@@ -3,7 +3,7 @@
 Shared CNI installer for new Kubernetes clusters. The chart is pinned to 1.20.6 (Kubernetes 1.36 compatibility). It uses Kubernetes PodCIDR IP address management, VXLAN, kube-proxy and Hubble Relay. N42 will own Gateway API separately.
 
 - Talos: the Make workflow calls this installer during bootstrap and supplies Talos-specific values.
-- Ubuntu: use the same installer after kubeadm init, with a non-overlapping Pod CIDR configured and no other CNI installed. Pass an empty OS values argument if no overlay is needed. The Ubuntu track still needs live validation.
+- Ubuntu: use the same installer after kubeadm init, with a non-overlapping Pod CIDR configured and no other CNI installed. Pass an empty OS values argument if no overlay is needed. The Ubuntu track still needs live validation. Talos rollout and eight Ready nodes were observed on 2027-01-01; cross-node connectivity and DNS tests are pending.
 
 ```bash
 # From the repository root, for a fresh cluster with API access and expected node count.

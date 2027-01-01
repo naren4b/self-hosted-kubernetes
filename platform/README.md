@@ -1,15 +1,12 @@
 # Common platform components
 
-## Prerequisites
+Shared across both OS tracks. The base cluster installs only Kubernetes and its CNI.
 
-- A healthy Kubernetes cluster and working kubectl access.
+| Component | Status |
+| --- | --- |
+| [Cilium + Hubble](cilium/) | Installed during Talos bootstrap; validated on eight nodes |
+| [AWS workload identity (OIDC / IRSA)](aws-workload-identity/) | Optional Terraform and configuration reference; live validation pending |
+| [EBS gp3 StorageClass](aws-ebs-csi/) | Optional definition; CSI driver and IRSA integration pending |
+| Argo CD, N42 Gateway API, cert-manager | Optional add-ons, separate from cluster creation; no installation automation here |
 
-## Steps
-
-1. Install [Cilium and Hubble](cilium/) as part of cluster bootstrap (Talos default).
-2. Configure N42 Gateway, Gateway API and cert-manager. Use a separate application traffic entry point; never reuse the Kubernetes API NLB. Pending implementation and validation.
-3. Configure AWS workload identity (OIDC / IRSA) using the [common Terraform setup](aws-workload-identity/), then [EBS CSI and an encrypted gp3 StorageClass](aws-ebs-csi/). EBS volumes are AZ-bound and intended for single-node read/write filesystem workloads. Pending integration and validation.
-4. Install GitOps, identity, security and observability components.
-5. Configure backup and recovery.
-
-Apply OS-specific compatibility settings through the relevant track. Add component directories as they are implemented.
+Apply OS-specific settings in each OS track. Optional add-ons can be managed independently through Argo CD. Use a separate application traffic entry point rather than the Kubernetes API NLB. Remove cloud-backed workloads and verify their resources are released before destroying a disposable cluster.

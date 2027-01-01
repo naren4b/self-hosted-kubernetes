@@ -61,7 +61,7 @@ umask 077
 export CLUSTER_NAME=talos-lab
 export K8S_ENDPOINT='https://k8s.example.com:6443' # replace with actual NLB DNS
 
-export TARGET_K8S_VERSION=v1.36.8 # confirm release support matrix
+export TARGET_K8S_VERSION=1.36.8 # confirm release support matrix
 export INSTALL_DISK='/dev/xvda'    # verify disk for your AMI and instance
 
 talosctl gen secrets -o secrets.yaml
@@ -293,35 +293,7 @@ talosctl config new --roles=os:reader reader.talosconfig
 | os:reader | Limited diagnostics |
 | os:etcd:backup | etcd snapshot access |
 
-IRSA is a separate workload identity mechanism, not the authentication method for the Talos API. The initial installation has been validated in this repository; the IRSA procedure and upgrade/rollback examples have not been run against the lab. For self-hosted EC2 Kubernetes, the v1.15 mechanism includes:
-
-1. Host an HTTPS OIDC discovery document and JWKS (public verification keys).
-2. Create an IAM OIDC provider and an IAM role with restricted subject and audience.
-3. Configure Kubernetes service account token issuer and signing key on the control plane.
-4. Configure projected service account tokens and AWS SDK credentials (e.g. via the self-hosted Amazon EKS Pod Identity Webhook and its TLS setup).
-5. Test a Pod using the intended service account, validate caller identity, and test allowed and denied AWS access.
-
-```yaml
-# Control plane patch shape only; obtain the signing key securely.
-apiVersion: v1alpha1
-kind: KubeServiceAccountConfig
-issuer:
-  issuerURL: https://oidc.example.com/talos-lab
-  privateKey: |
-    <PEM signing key>
-```
-
-```mermaid
-flowchart LR
-    A[Pod with service account] --> B[Projected signed JWT]
-    B --> C[AWS STS AssumeRoleWithWebIdentity]
-    D[OIDC discovery and public JWKS] -->|Verify issuer and token| C
-    E[IAM role trust policy] -->|Check subject and audience| C
-    C --> F[Temporary role credentials]
-    F --> G[Allowed AWS API calls]
-```
-
-IAM trust conditions: exact namespace/service account subject `system:serviceaccount:<namespace>:<name>` and audience `sts.amazonaws.com`. Publish only public verification keys, never private keys. Plan signing-key rotation and avoid exposing node instance-role credentials to Pods. Changing an existing issuer/key requires a token migration plan.
+IRSA (IAM Roles for Service Accounts) is workload identity, not Talos API authentication. Use the [common AWS workload identity setup](../platform/aws-workload-identity/) for OIDC metadata, signing-key configuration, IAM role trust, token projection and tests. Publish only public verification keys. Use exact service account subject and STS audience conditions. Plan a migration before changing an existing issuer or signing key. IRSA is not yet live validated.
 
 ### Before production
 

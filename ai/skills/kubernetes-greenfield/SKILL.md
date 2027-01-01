@@ -27,7 +27,7 @@ Read [project instructions](../../../AGENTS.md) and the [agent](../../agents/sel
 - Keep the installer greenfield. Do not add automatic migration, reset, deletion or existing-configuration reuse as a response to an intentional guard.
 - An existing configuration directory is not proof of a live cluster, and empty Terraform state does not prove that AWS resources are absent. Use the troubleshooting skill to distinguish a fresh deployment, partial install and existing cluster.
 - If the previous cluster was confirmed decommissioned, use a new configuration directory. Never overwrite or regenerate the secrets for a live cluster.
-- Keep settings in tfvars and the common module OS-neutral. Avoid installing application-specific software in the base cluster.
+- Keep settings in tfvars and the common module OS-neutral. Keep optional storage, ingress and GitOps out of the base installer.
 - Do not claim speed, HA or production readiness without measured evidence. Record Bash/Make, mocked and live AWS validation separately.
 
 For a requested cleanup, verify the target state, configuration and backups before presenting a destroy plan for separate approval. Do not destroy just to clear an error.

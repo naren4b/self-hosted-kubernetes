@@ -1,51 +1,15 @@
 # Talos AWS Terraform overlay
 
-The overlay owns Talos AMI, management port 50000, node sizes and generated configuration paths. The [shared module](../../terraform/) provisions generic AWS infrastructure.
+Configure region, AMI, topology, disk sizes, egress and trusted admin access in [terraform.tfvars.example](terraform.tfvars.example). See the [setup guide](../README.md) for the complete workflow and [variables](variables.tf) for defaults and constraints.
 
-```mermaid
-flowchart TD
-    A[Network and internal API NLB] --> B[Generate machine configurations]
-    B --> C[EC2 launch with user data]
-    C --> D[Public control plane]
-    C --> E[Private worker]
-    D --> F[Bootstrap etcd once]
-    E --> G[Worker joins via stable API]
-    F --> G
-```
+The [shared module](../../terraform/) creates the network, encrypted gp3 root disks and EC2 nodes. This overlay reads the generated control-plane and worker machine configs and supplies them as user data.
 
-| Component | Phase 1 |
+| Access | Design |
 | --- | --- |
-| AZs | 1 |
-| Control plane | 1, public IP |
-| Workers | 1, private IP |
-| EBS | Encrypted gp3, sized in tfvars |
-| API endpoint | Internal TCP NLB, port 6443 |
-| Admin access | Trusted CIDR to public control plane, ports 50000 and 6443 |
-| Worker egress | NAT Gateway |
-| Worker configuration | EC2 user data; no EICE or relay |
+| Kubernetes API | Stable internal NLB on TCP 6443; multiple control planes in three AZs |
+| Talos administration | Trusted admin CIDR to the public control plane on TCP 50000 |
+| Private workers | EC2 user data and NAT egress; no SSH, EICE or relay |
 
-Use [install.sh](../install.sh) as documented in the [setup guide](../README.md). The first stage creates infrastructure without instances, the next generates configurations for the stable API endpoint, and the final Terraform stage launches nodes.
+The NLB adds hourly and capacity charges. See the [dated cost estimate](cost.md). Fixed-private-IP, no-NLB and on-premises VIP alternatives are not implemented here.
 
-See [cost.md](cost.md) for the additional NLB cost. No public worker IP or SSH key is required. The official guide uses an Auto Scaling Group; this initial lab retains fixed worker counts and uses an internal rather than internet-facing NLB.
-
-This is a clean deployment workflow, not an in-place upgrade. Never reuse the old state with an active deployment. Changing machine user data can replace nodes. Protect the local machine configuration files and AWS user-data access.
-
-## API endpoint decision
-
-The kubelet on each worker needs a stable Kubernetes API endpoint, not the IP of a specific control-plane instance.
-
-```mermaid
-flowchart LR
-    W[Private workers] -->|TCP 6443| E[Stable endpoint]
-    E --> C[Control plane]
-    E -.-> H[Future additional control planes]
-```
-
-| Pattern | Use case | Trade-off |
-| --- | --- | --- |
-| Predetermined private IP | Single control plane | No NLB hourly cost; IP must be available and maintained if replacing the node |
-| Internal NLB | AWS HA control planes | Stable DNS and healthy target routing; ongoing hourly and capacity charges |
-| VIP or local load balancer | Suitable on-premises HA networks | Depends on network design and operator-managed availability |
-| Managed API endpoint | EKS | AWS manages the control-plane endpoint |
-
-The validated Phase 1 uses the internal NLB. A fixed-private-IP variant without an NLB is a proposed cost optimization, not implemented or validated. Changing endpoints on a live cluster requires a separate migration plan.
+Use the Make workflow; it provisions the network before generating machine configs and launching nodes. Do not change user data to update running nodes: it can trigger replacement. Protect state, user data and saved plans. Fixed worker counts are used; no Auto Scaling Group.

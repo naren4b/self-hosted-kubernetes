@@ -1,19 +1,25 @@
-# Ubuntu track
+# Ubuntu on AWS
 
-Install Kubernetes on the provisioned Ubuntu nodes.
+Terraform infrastructure is available. Kubernetes installation and validation are pending.
 
 ## Prerequisites
 
-- AWS CLI, Terraform and a supported Ubuntu AMI.
-- An existing EC2 key pair, trusted management CIDR and access to TCP 22. Set the overlay inputs `key_pair_name` and `admin_cidr` before provisioning. SSH port 22 is the overlay default.
-- Network access to the private Kubernetes API endpoint.
+AWS CLI, Terraform, a supported Ubuntu AMI, existing EC2 key pair, a trusted admin IPv4 CIDR and an authorized path to the private worker/API. Configure `key_pair_name` and `admin_cidr`; SSH port 22 is the default.
 
-## Steps
+## Provision infrastructure
 
-1. [Provision AWS infrastructure](terraform/).
-2. Prepare and harden Ubuntu.
-3. Install containerd, kubeadm, kubelet and kubectl.
-4. Initialize the control plane and join additional nodes.
-5. Validate the cluster.
+```bash
+cd ubuntu/terraform
+cp -n terraform.tfvars.example terraform.tfvars
+# Edit AMI, key pair, trusted admin CIDR and deployment values.
+terraform init
+terraform fmt
+terraform validate
+terraform plan -out=ubuntu.tfplan
+```
 
-Implementation pending. Reuse proven code from [naren4b/kubernetes](https://github.com/naren4b/kubernetes) where suitable, without changing that repository.
+Review the plan and cost before applying. This overlay uses independent state and calls the [shared AWS module](../terraform/). The example has a public control plane and private worker. Optional IAM-authorized worker SSH tunnelling: set `enable_instance_connect_endpoint = true` and `instance_connect_management_port = 22`.
+
+## Kubernetes (pending)
+
+Prepare Ubuntu, install containerd and kubeadm, initialize the control plane, join workers, install the CNI and validate. Reuse suitable code from [naren4b/kubernetes](https://github.com/naren4b/kubernetes) without modifying that repository.
