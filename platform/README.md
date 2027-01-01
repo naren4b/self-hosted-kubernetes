@@ -6,9 +6,9 @@
 
 ## Steps
 
-1. Install the selected networking components (Cilium and Hubble).
-2. Configure Gateway API and certificates.
-3. Configure storage and optional [AWS workload identity (OIDC / IRSA)](aws-workload-identity/).
+1. Install [Cilium and Hubble](cilium/) as part of cluster bootstrap (Talos default).
+2. Configure N42 Gateway, Gateway API and cert-manager. Use a separate application traffic entry point; never reuse the Kubernetes API NLB. Pending implementation and validation.
+3. Configure AWS workload identity (OIDC / IRSA) using the [common Terraform setup](aws-workload-identity/), then [EBS CSI and an encrypted gp3 StorageClass](aws-ebs-csi/). EBS volumes are AZ-bound and intended for single-node read/write filesystem workloads. Pending integration and validation.
 4. Install GitOps, identity, security and observability components.
 5. Configure backup and recovery.
 
