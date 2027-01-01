@@ -49,7 +49,16 @@ For diagnostics: `talosctl -n "$NODE_IP" service`, `talosctl -n "$NODE_IP" logs 
 | Service account token signing keys (IRSA) | Separate administrator-managed key rotation |
 | Ingress / admission webhook TLS | Manage separately with the relevant certificate controller |
 
-### Renew client access
+### Check and renew client access
+
+```bash
+make -C talos cert-status
+make -C talos renew-kubeconfig
+```
+
+The first command checks the CA, administrator client and control-plane-1 API server certificate dates with verified TLS (requires OpenSSL). The second obtains a fresh admin kubeconfig using the valid Talos API credential and tests it before replacing the old local file. It also works when only the Kubernetes client certificate has expired. Server certificates renew automatically; keep kubelet restarted at least annually. If the server certificate or CA is already expired, inspect time and certificate health through the authenticated Talos API and use the official recovery procedure. Never disable TLS validation.
+
+Renew the Talos admin client separately:
 
 Use a valid os:admin credential. Set OPS_DIR to a new protected directory outside Git (inside talos/.local is suitable). Retain a working admin credential until the new one is tested.
 
@@ -60,8 +69,6 @@ talosctl -n "$CP_IP" config new "$OPS_DIR/talosconfig-new" \
 talosctl --talosconfig "$OPS_DIR/talosconfig-new" \
   --endpoints "$TALOS_ENDPOINT" -n "$CP_IP" version
 
-# Regenerate the lab kubeconfig while preserving NLB TLS hostname verification.
-bash talos/install.sh kubeconfig
 ```
 
 Set TALOS_ENDPOINT to the reachable Talos API endpoint. Preserve the correct endpoint/node settings on the new config before replacing it. Use os:reader for read-only access. For a custom installation directory, set TALOS_CONFIG_DIR when running install.sh. If the Talos client has already expired, recover using the current protected secrets bundle or control plane configuration per the [certificate management guide](https://docs.siderolabs.com/talos/v1.15/security/cert-management). Do not use insecure mode to bypass authentication.
@@ -84,7 +91,7 @@ talosctl -n "$CP_IP" rotate-ca --dry-run=true \
   --talos=false --kubernetes=false --etcd=true
 ```
 
-The command covers the whole cluster. If discovery is disabled, specify all control plane and worker IPs explicitly. Only after review and approval, follow the [CA rotation procedure](https://docs.siderolabs.com/talos/v1.15/security/ca-rotation) to execute with --dry-run=false. Write the new talosconfig to a protected new path using --output, test it and replace the active client file before any subsequent operation. Refresh other clients, run the lab kubeconfig step after Kubernetes CA rotation, and restart affected API clients as required.
+The command covers the whole cluster. If discovery is disabled, specify all control plane and worker IPs explicitly. Only after review and approval, follow the [CA rotation procedure](https://docs.siderolabs.com/talos/v1.15/security/ca-rotation) to execute with --dry-run=false. Write the new talosconfig to a protected new path using --output, test it and replace the active client file before any subsequent operation. Refresh other clients, run `make -C talos renew-kubeconfig` after Kubernetes CA rotation, and restart affected API clients as required.
 
 Update the protected secrets bundle from the current machine configs using the official procedure. Refresh the desired machine configs for future EC2 user data, preserving cluster identity and node-specific settings. Review Terraform plans for replacement before applying anything; do not recreate instances just to rotate a CA. Kubernetes and etcd CA rotation can interrupt the single-control-plane lab. Kubernetes aggregator CA is a separate trust domain.
 
@@ -94,10 +101,20 @@ This is not TLS CA rotation. Generate a new key pair in a separate protected dir
 
 ## 4. Upgrade and scale
 
-- Review the supported version matrix and release notes. Back up data and test OS and Kubernetes upgrades separately. See the [upgrade commands](machine-config-cheat-sheet.md#7-upgrade-lifecycle).
-- Maintain etcd quorum and check health between node operations. Cordon and drain workers before removal, respecting workload availability and storage constraints.
-- Add nodes with the current cluster secrets and desired configs; review the Terraform plan first. Do not bootstrap etcd again on an existing cluster.
-- Coordinate control plane removal and replacement with etcd membership and NLB targets. A production HA design normally uses three control planes across failure domains. Terraform alone does not manage Kubernetes or etcd membership.
+```bash
+# Edit worker_count in talos/terraform/terraform.tfvars by one.
+make -C talos scale-workers
+
+# Set these variables to published, compatible newer patch versions (v prefix).
+make -C talos upgrade-os NODE=worker-1 TARGET_VERSION="$TALOS_TARGET"
+make -C talos upgrade-k8s TARGET_VERSION="$K8S_TARGET"
+```
+
+- Scale one worker at a time. The saved Terraform plan must contain only one worker creation or deletion, with no replacements or other infrastructure changes. Scale-down drains the highest-index worker, respecting PodDisruptionBudgets and local data protection, before termination and stale Kubernetes node removal. If drain or apply fails, inspect state and the cordoned node before retrying. Arbitrary worker deletion and control plane scaling are not automated.
+- Review the supported version matrix and release notes. Both upgrade targets accept newer patches in the same minor version only. Use a verified etcd snapshot, current config/secrets and workload backups, and a maintenance window. Upgrade Talos one node at a time using its Terraform key. For non-Image Factory installations, supply the compatible installer as `OS_IMAGE`. Kubernetes upgrade previews the changes before confirmation and upgrades the cluster. Run from a host able to reach the Kubernetes API endpoint with valid TLS (normally within the VPC or via VPN); if needed, pass a reachable TLS-valid URL as `K8S_UPGRADE_ENDPOINT`. Do not bypass TLS or change network security to force an upgrade.
+- The commands check the inventory, API, node health and CNI rollouts before/after changes. Upgrading control-plane-1 may interrupt remote access. If an upgrade is interrupted, inspect the original operation and follow the official recovery procedure rather than running another change. Never bootstrap again.
+- Upgrades change live versions, not the launch AMI or original EC2 user data. A local marker blocks further worker creation after an upgrade until the launch profile is reconciled through a reviewed migration. After manual upgrades or CA rotation, also reconcile the original launch configuration before adding nodes. Do not edit generated user data and blindly apply a replacement plan.
+- Control plane scaling, minor-version upgrades and AMI/config migration need separate plans.
 
 ## 5. Backup and restore
 
@@ -116,4 +133,4 @@ Back up the current machine configurations, cluster secrets, Terraform state and
 - [Kubernetes upgrades](https://docs.siderolabs.com/kubernetes-guides/advanced-guides/upgrading-kubernetes)
 - [Disaster recovery](https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery)
 
-**Validation:** See the [setup guide](README.md#2-verify) for the observed cluster results. Day 2 operations, including certificate rotation, upgrades, scaling, recovery and IRSA, have not been tested in the live lab.
+**Validation:** See the [setup guide](README.md#2-verify) for the observed cluster results. Day 2 commands have local safety checks; live scaling, upgrades, certificate renewal/rotation, recovery and IRSA still require validation.

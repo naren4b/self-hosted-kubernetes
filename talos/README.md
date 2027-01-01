@@ -91,7 +91,25 @@ The lab kubeconfig connects to the public control-plane IP but verifies TLS agai
 
 **Observed on 2027-01-01:** Talos v1.15.0, Kubernetes v1.36.8, 3 control planes and 5 workers Ready; 8 Cilium agents, 8 Cilium Envoy pods, 2 operators, Hubble Relay, 2 CoreDNS pods and 8 kube-proxy pods Running. All four requested rollouts succeeded. The API responded to `kubectl cluster-info` and Flannel was absent from the reported pods. Cross-node connectivity, DNS resolution, etcd failover, upgrades and IRSA are not yet validated. Previous v1.38.0/Flannel labs also reached Ready nodes (1+1 and 3+5).
 
-## 3. Destroy and repeat
+## 3. Day 2
+
+After the cluster is healthy, use the same state and config directory. Run one change at a time.
+
+```bash
+make -C talos cert-status
+make -C talos renew-kubeconfig
+
+# Change worker_count in terraform.tfvars by one before running:
+make -C talos scale-workers
+
+# Set TARGET_VERSION to a published, compatible newer patch (with v prefix).
+make -C talos upgrade-os NODE=worker-1 TARGET_VERSION="$TALOS_TARGET"
+make -C talos upgrade-k8s TARGET_VERSION="$K8S_TARGET"
+```
+
+Scaling removes only the highest-index worker, after draining it. Upgrades require a maintenance window and verified backups. Talos renews server certificates automatically; renew-kubeconfig refreshes the admin client certificate. See [Day 2 operations](day2-operations.md) for limits and recovery.
+
+## 4. Destroy and repeat
 
 Review backups and remove any separately installed cloud-backed workloads and their cloud resources first. Confirm the intended account, workspace, tfvars and original configuration directory.
 

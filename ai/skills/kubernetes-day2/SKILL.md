@@ -25,4 +25,4 @@ Read [project instructions](../../../AGENTS.md), the [agent](../../agents/self-h
 - Backup and restore: verify etcd snapshots, current machine configs, secrets and workload volumes separately. Test recovery and do not reset or restore an active cluster without an approved recovery plan.
 - Monitoring, network, storage and security: inspect health and capacity; keep application or add-on changes in platform components rather than the base installer.
 
-Use the runbook's commands rather than copying long procedures into responses. For interactive follow-ups, answer one operation at a time and offer details only on request. Report documented, dry-run, locally tested and live-validated status separately.
+Prefer the Make targets in the runbook (`scale-workers`, `upgrade-os`, `upgrade-k8s`, `cert-status`, `renew-kubeconfig`) over ad hoc scripts. Never bypass plan, health, TLS or launch-profile checks. Use the runbook's commands rather than copying long procedures into responses. For interactive follow-ups, answer one operation at a time and offer details only on request. Report documented, dry-run, locally tested and live-validated status separately.
