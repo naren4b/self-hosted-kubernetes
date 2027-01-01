@@ -76,7 +76,7 @@ flowchart TD
 make -C talos bootstrap
 ```
 
-Checks the required local machine configurations, matching API endpoint, Terraform control-plane outputs and tools before any readiness retries. If a prerequisite is missing, it stops immediately. It then verifies authenticated Talos API access, asks for confirmation to bootstrap etcd once, and waits for Kubernetes API access with bounded retries. It displays the nodes and system pods. For the default lab:
+Checks the required local machine configurations, matching API endpoint, Terraform control-plane outputs and tools before any readiness retries. If a prerequisite is missing, it stops immediately. It verifies authenticated Talos API access and asks for confirmation to bootstrap etcd once. After a fresh bootstrap, it waits 30 seconds before attempting Kubernetes API access with bounded retries. Once the API is ready, it checks all expected node private IPs from Terraform state against Kubernetes Ready nodes (up to 60 checks, 10 seconds between checks). Success requires every expected node to be Ready, then it displays the nodes and system pods. If readiness times out, rerun the bootstrap target with the same configuration to resume checks without reinitializing etcd. For the default lab:
 
 ```bash
 export KUBECONFIG="$PWD/talos/.local/aws-userdata/kubeconfig"

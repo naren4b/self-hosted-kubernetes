@@ -179,6 +179,7 @@ check_provisioned() {
   check_configs
   control_plane_addresses
   talosctl --talosconfig "$CONFIG_DIR/talosconfig" config info >/dev/null
+  expected_nodes="$(expected_node_ips)"
 }
 
 configure_client() {
@@ -210,6 +211,40 @@ wait_stage() {
   return 1
 }
 
+# Use the Terraform inventory, not a fixed node count or just API readiness.
+expected_node_ips() {
+  local expected
+  if ! expected="$(tf output -json nodes | jq -ce 'to_entries | map(.value.private_ip) | select(length > 0 and all(.[]; type == "string" and length > 0) and (length == (unique | length)))')"; then
+    echo "Cannot determine expected node private IPs from Terraform state." >&2
+    return 1
+  fi
+  printf '%s\n' "$expected"
+}
+
+wait_expected_nodes() {
+  local expected="$1" total nodes ready missing remaining attempt
+  total="$(jq 'length' <<<"$expected")"
+  for attempt in {1..60}; do
+    if nodes="$(kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" --request-timeout=10s get nodes -o json)" &&
+       ready="$(jq -ce '[.items[] | select(any(.status.conditions[]?; .type == "Ready" and .status == "True")) | .status.addresses[]? | select(.type == "InternalIP") | .address] | unique' <<<"$nodes")" &&
+       missing="$(jq -cn --argjson expected "$expected" --argjson ready "$ready" '$expected - $ready')"; then
+      remaining="$(jq 'length' <<<"$missing")"
+      echo "Expected nodes Ready: $((total - remaining))/$total"
+      if (( remaining == 0 )); then
+        return 0
+      fi
+    else
+      echo "Cannot retrieve node readiness; retrying."
+    fi
+    if (( attempt < 60 )); then
+      sleep 10
+    fi
+  done
+  echo "Not all expected nodes became Ready after 60 checks. Inspect node status, then rerun make bootstrap with the same configuration." >&2
+  kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" --request-timeout=10s get nodes -o wide || true
+  return 1
+}
+
 case "${1:-check}" in
   provision)
     check_vars
@@ -230,8 +265,13 @@ case "${1:-check}" in
       echo "Bootstrap already completed; checking Kubernetes access."
     else
       run_stage bootstrap
+      echo "Waiting 30 seconds for etcd and the Kubernetes API to start..."
+      sleep 30
     fi
     wait_stage kubeconfig
+    wait_expected_nodes "$expected_nodes"
+    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" --request-timeout=15s get nodes -o wide
+    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" --request-timeout=15s get pods -A
     ;;
   destroy)
     destroy_cluster
@@ -355,8 +395,6 @@ EOF
     chmod 600 "$kube_dir/kubeconfig"
     mv -f "$kube_dir/kubeconfig" "$CONFIG_DIR/kubeconfig"
     echo "Use: export KUBECONFIG=$CONFIG_DIR/kubeconfig"
-    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get nodes -o wide
-    kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get pods -A
     ;;
   *)
     echo "Usage: bash talos/install.sh [provision|bootstrap-cluster|destroy|cleanup|check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
