@@ -9,7 +9,9 @@ PLAN_FILE="$TF_DIR/talos.tfplan"
 NETWORK_PLAN="$TF_DIR/network.tfplan"
 DESTROY_PLAN="$TF_DIR/destroy.tfplan"
 CONFIG_DIR="$(realpath -m "${TALOS_CONFIG_DIR:-$TALOS_DIR/.local/aws-userdata}")"
-KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.38.0}"
+KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.36.8}"
+CNI="${TALOS_CNI:-cilium}"
+CILIUM_DIR="$TALOS_DIR/../platform/cilium"
 umask 077
 AWS_REGION="${AWS_REGION:-ap-south-1}"
 TALOS_VERSION="${TALOS_VERSION:-v1.15.0}"
@@ -120,7 +122,7 @@ cleanup_cluster() {
   read -r -p "Confirm the selected cluster is destroyed and required backups are retained. Remove local generated files? Type cleanup: " confirm
   [[ "$confirm" == "cleanup" ]] || { echo "Cancelled."; return 1; }
   if [[ -d "$CONFIG_DIR" ]]; then
-    rm -f -- "$CONFIG_DIR/"{time-server-patch.yaml,secrets.yaml,controlplane.yaml,worker.yaml,talosconfig,api-endpoint,bootstrapped,kubeconfig}
+    rm -f -- "$CONFIG_DIR/"{time-server-patch.yaml,cni,secrets.yaml,controlplane.yaml,worker.yaml,talosconfig,api-endpoint,bootstrapped,kubeconfig}
     if ! rmdir -- "$CONFIG_DIR"; then
       echo "Configuration directory retained because it is not empty or cannot be removed. Preserve remaining files or choose a fresh configuration directory." >&2
       return 1
@@ -133,6 +135,52 @@ cleanup_cluster() {
 
 api_endpoint() {
   tf output -raw kubernetes_api_endpoint
+}
+
+check_new_profile() {
+  case "$CNI" in
+    cilium)
+      [[ "$KUBERNETES_VERSION" =~ ^1\.36\.[0-9]+$ ]] || {
+        echo "This Cilium profile requires Kubernetes 1.36.x. Select TALOS_CNI=flannel for a different version." >&2
+        return 1
+      }
+      command -v helm >/dev/null || { echo "Missing Helm. Install Helm before creating a Cilium cluster." >&2; return 1; }
+      [[ -s "$TALOS_DIR/patches/disable-flannel.yaml" && -s "$CILIUM_DIR/install.sh" && -s "$CILIUM_DIR/values.yaml" && -s "$TALOS_DIR/patches/cilium-values.yaml" ]] || {
+        echo "Missing Cilium configuration files." >&2; return 1;
+      }
+      ;;
+    flannel) ;;
+    *) echo "TALOS_CNI must be cilium or flannel." >&2; return 1 ;;
+  esac
+}
+
+# Use the saved profile, not the current shell default.
+saved_cni() {
+  local selected
+  if [[ -s "$CONFIG_DIR/cni" ]]; then
+    selected="$(cat "$CONFIG_DIR/cni")"
+  elif grep -q '^kind: KubeFlannelCNIConfig$' "$CONFIG_DIR/controlplane.yaml"; then
+    selected=flannel
+  else
+    echo "Missing CNI profile for a configuration without Flannel. Inspect the original configuration before continuing." >&2
+    return 1
+  fi
+  case "$selected" in
+    cilium)
+      if grep -q '^kind: KubeFlannelCNIConfig$' "$CONFIG_DIR/controlplane.yaml"; then
+        echo "Cilium profile conflicts with the generated Flannel configuration." >&2
+        return 1
+      fi
+      ;;
+    flannel)
+      if ! grep -q '^kind: KubeFlannelCNIConfig$' "$CONFIG_DIR/controlplane.yaml"; then
+        echo "Flannel profile conflicts with the generated configuration." >&2
+        return 1
+      fi
+      ;;
+    *) echo "Unknown saved CNI profile." >&2; return 1 ;;
+  esac
+  printf '%s\n' "$selected"
 }
 
 check_configs() {
@@ -178,6 +226,13 @@ check_provisioned() {
   done
   check_configs
   control_plane_addresses
+  selected_cni="$(saved_cni)"
+  if [[ "$selected_cni" == cilium ]]; then
+    command -v helm >/dev/null || { echo "Missing Helm. Install Helm before bootstrap." >&2; return 1; }
+    [[ -s "$CILIUM_DIR/install.sh" && -s "$CILIUM_DIR/values.yaml" && -s "$TALOS_DIR/patches/cilium-values.yaml" ]] || {
+      echo "Missing Cilium Helm values." >&2; return 1;
+    }
+  fi
   talosctl --talosconfig "$CONFIG_DIR/talosconfig" config info >/dev/null
   expected_nodes="$(expected_node_ips)"
 }
@@ -269,7 +324,13 @@ case "${1:-check}" in
       sleep 30
     fi
     wait_stage kubeconfig
+    if [[ "$selected_cni" == cilium ]]; then
+      bash "$CILIUM_DIR/install.sh" install "$CONFIG_DIR/kubeconfig" "$TALOS_DIR/patches/cilium-values.yaml" "$(jq -er 'length' <<<"$expected_nodes")"
+    fi
     wait_expected_nodes "$expected_nodes"
+    if [[ "$selected_cni" == cilium ]]; then
+      bash "$CILIUM_DIR/install.sh" verify "$CONFIG_DIR/kubeconfig"
+    fi
     kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" --request-timeout=15s get nodes -o wide
     kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" --request-timeout=15s get pods -A
     ;;
@@ -280,6 +341,8 @@ case "${1:-check}" in
     cleanup_cluster
     ;;
   check)
+    check_new_profile
+    if [[ "$CNI" == cilium ]]; then helm version --short; fi
     curl --version
     jq --version
     aws --version
@@ -312,6 +375,7 @@ case "${1:-check}" in
     echo
     ;;
   config)
+    check_new_profile
     no_existing_nodes
     endpoint="$(api_endpoint)"
     cluster="$(tf output -raw cluster_name)"
@@ -332,6 +396,10 @@ ntp:
   servers:
     - 169.254.169.123
 EOF
+      cni_patch=()
+      if [[ "$CNI" == cilium ]]; then
+        cni_patch=(--config-patch-control-plane "@$TALOS_DIR/patches/disable-flannel.yaml")
+      fi
       talosctl gen secrets -o secrets.yaml
       talosctl gen config "$cluster" "$endpoint" \
         --with-secrets secrets.yaml \
@@ -339,12 +407,15 @@ EOF
         --install-disk /dev/xvda \
         --additional-sans "$dns" \
         --config-patch @time-server-patch.yaml \
+        "${cni_patch[@]}" \
         --with-docs=false \
         --with-examples=false
       printf '%s\n' "$endpoint" > api-endpoint
+      printf '%s\n' "$CNI" > cni
       chmod 600 secrets.yaml controlplane.yaml worker.yaml talosconfig api-endpoint
     )
     check_configs
+    saved_cni >/dev/null
     echo "Validated machine configurations in $CONFIG_DIR"
     ;;
   plan)
