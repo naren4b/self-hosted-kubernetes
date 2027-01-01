@@ -9,7 +9,7 @@ Run commands from the repository root.
 ### Required tools and access
 
 - Git, Make, Terraform (1.5 or later, below 2.0), AWS CLI, curl and jq.
-- talosctl v1.15.0, kubectl v1.36.8 and Helm 4 (for Cilium).
+- talosctl v1.15.0, kubectl v1.38.0; Helm 4 only for the optional Cilium profile.
 - Configured AWS credentials with the required EC2 and ELB permissions. Verify the intended AWS account, region and Terraform workspace.
 
 ```bash
@@ -28,7 +28,7 @@ Edit `talos/terraform/terraform.tfvars`: verify the region-specific AMI, set you
 
 ### Kubernetes and CNI
 
-New clusters default to Kubernetes v1.36.8 and Cilium v1.20.6 with Hubble Relay and kube-proxy. The CNI selection is saved with the machine configuration; existing Flannel clusters are not migrated. Cilium 1.20.6 lists Kubernetes 1.36 among its tested versions. For a fresh Flannel cluster, set `TALOS_CNI=flannel` before Step 1. `KUBERNETES_VERSION` accepts a version without the `v` prefix (for example, `1.36.8`).
+New clusters default to Kubernetes v1.38.0 and Flannel with kube-proxy. Cilium v1.20.6 is not listed as tested with this release's Kubernetes minor version. To use Cilium on a fresh cluster, explicitly set both `KUBERNETES_VERSION=1.36.8` and `TALOS_CNI=cilium` before Step 1. The CNI selection is saved with the machine configuration; existing Flannel clusters are not migrated. Cilium 1.20.6 lists Kubernetes 1.36 among its tested versions. `KUBERNETES_VERSION` accepts a version without the `v` prefix (for example, `1.36.8`).
 
 ### Clean starting environment (before every create)
 
@@ -54,7 +54,7 @@ After the prerequisites are satisfied, run either the two steps below or the com
 make -C talos terraform
 ```
 
-Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. The default profile removes the Flannel configuration from the control plane before launch. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow. Step 1 checks its machine configurations and control-plane outputs before reporting success.
+Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. If Cilium is explicitly selected, the installer removes the Flannel configuration from the control plane before launch. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow. Step 1 checks its machine configurations and control-plane outputs before reporting success.
 
 ## Step 2. Talos bootstrap
 
@@ -268,7 +268,7 @@ See the [machine configuration cheat sheet](machine-config-cheat-sheet.md) for t
 
 The initial EICE attempt failed because AWS rejected TCP 50000. A temporary relay pod was explored but is not part of the final design. The official user-data approach joined the private worker without either workaround.
 
-This validates the single-AZ lab, not production HA or workload performance. On 2027-01-01, the owner also observed all eight nodes Ready (three control planes and five private workers) with v1.38.0 and Flannel; several Flannel pods were still initializing at the captured instant. The v1.36.8/Cilium profile requires a new live validation.
+This validates the single-AZ lab, not production HA or workload performance. On 2027-01-01, the owner also observed all eight nodes Ready (three control planes and five private workers) with v1.38.0 and Flannel; several Flannel pods were still initializing at the captured instant. This release profile and the optional v1.36.8/Cilium profile require a new live validation.
 
 ## Day 2 operations
 
