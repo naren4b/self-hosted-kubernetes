@@ -1,0 +1,28 @@
+# Replace the sample values for each cluster. Use the matching workspace.
+region            = "ap-south-1"
+cluster_name      = "example-cluster"
+oidc_bucket_name  = "replace-with-a-unique-example-oidc-bucket"
+jwks_path         = "../.local/example-cluster/jwks.json"
+
+# Optional. A Secrets Manager secret can incur recurring charges.
+create_signing_key_secret = true
+
+# Example: read only one object in a separate, existing private bucket.
+service_account_roles = {
+  s3-reader = {
+    namespace       = "irsa-demo"
+    service_account = "s3-reader"
+    policy_json     = <<-POLICY
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::replace-with-your-private-test-bucket/allowed.txt"
+          }
+        ]
+      }
+    POLICY
+  }
+}
