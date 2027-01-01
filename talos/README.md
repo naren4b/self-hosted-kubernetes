@@ -89,7 +89,7 @@ kubectl -n kube-system get deploy cilium-operator hubble-relay coredns
 
 The lab kubeconfig connects to the public control-plane IP but verifies TLS against the internal NLB DNS name. Workers use the stable internal API endpoint. A custom `TALOS_CONFIG_DIR` must be absolute and used for the entire lifecycle.
 
-**Observed on 2027-01-01:** Talos v1.15.0, Kubernetes v1.36.8, 3 control planes and 5 workers Ready; 8 Cilium agents, 8 Cilium Envoy pods, 2 operators, Hubble Relay, 2 CoreDNS pods and 8 kube-proxy pods Running. All four requested rollouts succeeded. The API responded to `kubectl cluster-info` and Flannel was absent from the reported pods. Cross-node connectivity, DNS resolution, etcd failover, Talos OS upgrades and IRSA are not yet validated. Certificate inspection, kubeconfig renewal, worker scaling and Kubernetes patch upgrade results are in the [lifecycle runbook](cluster-lifecycle.md). Previous v1.38.0/Flannel labs also reached Ready nodes (1+1 and 3+5).
+**Observed on 2027-01-01:** Talos v1.15.0, Kubernetes v1.36.8, 3 control planes and 5 workers Ready; 8 Cilium agents, 8 Cilium Envoy pods, 2 operators, Hubble Relay, 2 CoreDNS pods and 8 kube-proxy pods Running. All four requested rollouts succeeded. The API responded to `kubectl cluster-info` and Flannel was absent from the reported pods. Cross-node connectivity, DNS resolution, etcd failover and IRSA are not yet validated. Certificate inspection, kubeconfig renewal, worker scaling and Kubernetes patch upgrade are recorded in the [lifecycle runbook](cluster-lifecycle.md). Talos OS patch upgrade from v1.14.8 to v1.14.9 was also validated in a separate version-pinned disposable lab; the main defaults remain unchanged. Previous v1.38.0/Flannel labs also reached Ready nodes (1+1 and 3+5).
 
 ## 3. Cluster lifecycle management
 
@@ -116,7 +116,7 @@ Review backups and remove any separately installed cloud-backed workloads and th
 ```bash
 make -C talos destroy
 make -C talos cleanup
-unset TALOSCONFIG KUBECONFIG
+unset TALOS_VERSION KUBERNETES_VERSION TALOS_CONFIG_DIR TALOSCONFIG KUBECONFIG
 ```
 
 Review and confirm the destroy plan. Cleanup requires readable, empty state, separate confirmation and verification that AWS resources are gone. It removes known generated files under `talos/.local/` and saved plans, not tfvars, state or backups. Custom paths outside this directory require manual cleanup. Only after both steps succeed and the selected config directory is removed, run `make -C talos create` again.
