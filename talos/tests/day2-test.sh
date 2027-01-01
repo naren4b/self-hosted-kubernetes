@@ -21,6 +21,26 @@ if plan "$worker" '["update"]' | worker_change; then exit 1; fi
 if plan "$worker" '["delete"]' | jq '.resource_changes += .resource_changes' | worker_change; then exit 1; fi
 if plan "$worker" '["create"]' | jq '.resource_drift=[{change:{actions:["update"]}}]' | worker_change; then exit 1; fi
 
+
+# Terraform can refresh computed EC2 attributes without planning any resource update.
+refresh="$(jq -n --arg address "$cp" '{
+  address:$address,mode:"managed",change:{actions:["update"],
+  before:{id:"i-cp",private_ip:"192.0.2.1",public_ip:"198.51.100.1",ami:"ami-test",root_block_device:[{volume_id:"vol-test",volume_size:50,encrypted:true}],public_dns:""},
+  after:{id:"i-cp",private_ip:"192.0.2.1",public_ip:"198.51.100.1",ami:"ami-test",root_block_device:[{volume_id:"vol-test",volume_size:50,encrypted:true}],public_dns:"example.test"}}}')"
+valid_plan="$(plan "$worker" '["create"]' | jq --argjson refresh "$refresh" '.resource_drift=[$refresh]')"
+[[ "$(worker_change <<<"$valid_plan" | jq -r .action)" == create ]]
+[[ "$(worker_change <<<"$valid_plan" | jq -r '.observed_drift[0].fields[]')" == public_dns ]]
+# Reproduce simultaneous state refresh for both an existing worker and control plane.
+[[ "$(jq --arg address "$worker" '.resource_drift += [(.resource_drift[0] | .address=$address)]' <<<"$valid_plan" | worker_change | jq -r '.observed_drift | length')" == 2 ]]
+# A refreshed attribute is not permission to update existing instances.
+if jq '.resource_changes += [{mode:"managed",address:"other",change:{actions:["update"]}}]' <<<"$valid_plan" | worker_change; then exit 1; fi
+for field in id private_ip public_ip ami subnet_id user_data iam_instance_profile; do
+  if jq --arg field "$field" '.resource_drift[0].change.after[$field]="unexpected"' <<<"$valid_plan" | worker_change; then exit 1; fi
+done
+if jq '.resource_drift[0].change.after.root_block_device[0].volume_size=100' <<<"$valid_plan" | worker_change; then exit 1; fi
+if jq '.resource_drift[0].change.after.metadata_options=[{"http_tokens":"optional"}]' <<<"$valid_plan" | worker_change; then exit 1; fi
+if jq '.resource_drift[0].change.actions=["delete"]' <<<"$valid_plan" | worker_change; then exit 1; fi
+
 check_patch_version v1.36.8 v1.36.9
 if (check_patch_version v1.36.8 v1.37.0); then exit 1; fi
 if (check_patch_version v1.36.8 v1.36.7); then exit 1; fi
