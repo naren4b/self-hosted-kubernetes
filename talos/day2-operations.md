@@ -29,12 +29,14 @@ export TALOSCONFIG="$PWD/talos/.local/aws-userdata/talosconfig"
 export KUBECONFIG="$PWD/talos/.local/aws-userdata/kubeconfig"
 umask 077
 talosctl config info
-talosctl -n "$CP_IP" health
+talosctl -n "$CP_IP" health --server=true --k8s-endpoint=https://127.0.0.1:6443
 kubectl get nodes -o wide
 kubectl get pods -A
 kubectl get --raw='/readyz'
 talosctl -n "$CP_IP" etcd members
 ```
+
+The server-side Talos health check targets the local Kubernetes API to avoid NLB self-connections (AWS NLB hairpinning). TLS still verifies the API certificate. The Make targets also check the separate admin kubeconfig, expected Kubernetes nodes and CNI rollouts.
 
 For diagnostics: `talosctl -n "$NODE_IP" service`, `talosctl -n "$NODE_IP" logs kubelet`, `talosctl -n "$NODE_IP" dmesg`, and `kubectl get events -A`. Do not publish raw logs or secret-bearing configuration.
 
@@ -133,4 +135,4 @@ Back up the current machine configurations, cluster secrets, Terraform state and
 - [Kubernetes upgrades](https://docs.siderolabs.com/kubernetes-guides/advanced-guides/upgrading-kubernetes)
 - [Disaster recovery](https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery)
 
-**Validation:** See the [setup guide](README.md#2-verify) for the observed cluster results. Day 2 commands have local safety checks; live scaling, upgrades, certificate renewal/rotation, recovery and IRSA still require validation.
+**Validation:** See the [setup guide](README.md#2-verify) for the observed cluster results. Day 2 commands have local safety checks; Kubernetes certificate expiry inspection and administrator kubeconfig renewal passed on a one-control-plane, one-worker Talos v1.15.0 / Kubernetes v1.36.8 cluster. The client certificate validity changed; the CA and API server certificate were unchanged, and both nodes remained Ready. Live scaling, upgrades, CA rotation, recovery and IRSA still require validation.

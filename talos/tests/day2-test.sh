@@ -57,7 +57,29 @@ touch "$CONFIG_DIR/day2-upgrade"
 if (check_launch_profile); then exit 1; fi
 rm "$CONFIG_DIR/day2-upgrade"
 
-check_health() { check_nodes; }
+# The health RPC runs on the control plane, not the local admin machine.
+private_ip=192.0.2.1
+selected_cni=flannel
+check_client() { :; }
+kube() {
+  case "$*" in
+    *'get --raw=/readyz') echo ok ;;
+    *'get nodes -o json') printf '%s\n' "$mock_live" ;;
+    *'get node worker'*) printf '%s' worker-uid ;;
+    'drain worker '*) touch "$tmp/drained"; return 1 ;;
+    *) return 1 ;;
+  esac
+}
+talos() {
+  [[ "$*" == '-n 192.0.2.1 health --server=true --k8s-endpoint=https://127.0.0.1:6443 --control-plane-nodes 192.0.2.1 --worker-nodes 192.0.2.2 --wait-timeout=3m' ]] || return 1
+  touch "$tmp/health-called"
+  [[ "${HEALTH_FAIL:-0}" == 0 ]]
+}
+check_health
+[[ -e "$tmp/health-called" ]]
+if (HEALTH_FAIL=1; check_health); then exit 1; fi
+
+
 init_and_validate() { :; }
 confirm() { :; }
 plan "$cp" '["delete"]' > "$tmp/plan.json"
