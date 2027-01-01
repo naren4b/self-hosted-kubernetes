@@ -5,7 +5,7 @@ Build a practical self-hosted Kubernetes platform with a shared Terraform infras
 - Keep infrastructure provisioning independent of Kubernetes installation and operating system choice. Keep terraform/ an OS-neutral module with generic inputs. Keep providers, OS-specific access defaults, tfvars and state in each track's Terraform overlay.
 - Configure topology, instance types and disks through tfvars. Do not hardcode environment values.
 - Use separate state for each cluster. A single control plane is for testing, not HA.
-- Keep the base cluster minimal. Add common Kubernetes components in platform/.
+- Keep the base cluster minimal: infrastructure, Kubernetes and CNI. Keep common components in platform/. Argo CD, storage and ingress are optional and must not run as part of cluster creation.
 - Preserve TLS, least privilege and secure defaults. Coordinate live control-plane scaling with etcd membership.
 - This is a public repository. Use generic examples. Do not commit personal infrastructure details, credentials, account IDs, trusted IP addresses, generated configuration, Terraform state, plans or raw logs.
 - Never provision, modify or destroy infrastructure without explicit owner approval.

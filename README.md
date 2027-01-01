@@ -1,45 +1,33 @@
-# Self-Hosted Kubernetes
+# Self-hosted Kubernetes
 
-Provision common AWS infrastructure and choose either Ubuntu with kubeadm or Talos Linux.
+Repeatable Kubernetes clusters on AWS EC2. Shared Terraform infrastructure, with independent OS tracks.
 
 ```mermaid
-flowchart TD
-  B[Ubuntu overlay] --> A[Shared AWS Terraform module]
-  C[Talos overlay] --> A
-  B --> D[Working Kubernetes Cluster]
-  C --> D
-  D --> E[Common Platform Components]
+flowchart LR
+    A[Shared Terraform] --> B[Talos]
+    A --> C[Ubuntu]
+    B --> D[Kubernetes + CNI]
+    C --> D
+    D --> E[Optional add-ons]
 ```
 
-## Prerequisites
+## Get started
 
-- Git, Terraform 1.5 or later and AWS CLI.
-- AWS credentials with the required permissions.
-- A reviewed machine image and a trusted network access path.
+```bash
+git clone https://github.com/naren4b/self-hosted-kubernetes.git
+cd self-hosted-kubernetes
+```
 
-## Setup
+| Track | Status |
+| --- | --- |
+| [Talos](talos/) | Working: Talos v1.15.0, Kubernetes v1.36.8 and Cilium v1.20.6 (3 control planes, 5 workers) |
+| [Ubuntu + kubeadm](ubuntu/) | Terraform overlay available; Kubernetes installation pending |
 
-1. Clone this repository.
-
-   ```bash
-   git clone https://github.com/naren4b/self-hosted-kubernetes.git
-   cd self-hosted-kubernetes
-   ```
-
-2. Choose a track: [Ubuntu + kubeadm](ubuntu/) or [Talos](talos/).
-3. Provision AWS infrastructure from the selected track's Terraform overlay. Both call the [shared module](terraform/).
-4. Configure the OS and Kubernetes, then [install common platform components](platform/).
-
-Choose one OS track per cluster. The node count, instance type and disk size are controlled by deployment variables. Use separate Terraform state for each cluster and environment.
-
-## Status
-
-The Talos AWS workflow now uses boot-time machine configurations and a stable internal API NLB. The previous manual-config lab is not compatible with this clean deployment workflow. The single-AZ Talos AWS lab was validated: Talos v1.15.0, Kubernetes v1.38.0, one Ready control plane and one Ready private worker. See [Talos validation and setup](talos/) and [endpoint trade-offs](talos/terraform/). New Talos clusters target Kubernetes v1.36.8 with Cilium v1.20.6; this profile has not been tested on AWS yet. Ubuntu installation and the remaining common platform workflows are pending.
+Follow the selected track's prerequisites and setup. Keep separate Terraform state per cluster.
 
 ## References
 
-- [Kubernetes networking](docs/kubernetes-networking/)
-
-- [Kubeadm HA](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/)
-- [Talos AWS installation](https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/aws)
-- [Talos Terraform example](https://github.com/siderolabs/contrib/tree/main/examples/terraform/aws)
+- [Shared Terraform module](terraform/)
+- [Talos Day 2 operations](talos/day2-operations.md)
+- [Common platform and optional add-ons](platform/)
+- [Networking design reference](docs/kubernetes-networking/)

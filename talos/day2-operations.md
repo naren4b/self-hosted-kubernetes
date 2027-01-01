@@ -116,4 +116,4 @@ Back up the current machine configurations, cluster secrets, Terraform state and
 - [Kubernetes upgrades](https://docs.siderolabs.com/kubernetes-guides/advanced-guides/upgrading-kubernetes)
 - [Disaster recovery](https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery)
 
-**Validation:** Phase 1 installation was validated. Day 2 commands are documented from official guidance; certificate rotation, upgrades, scaling, recovery and IRSA have not been tested in the live lab. No infrastructure changes are made by this documentation.
+**Validation:** See the [setup guide](README.md#2-verify) for the observed cluster results. Day 2 operations, including certificate rotation, upgrades, scaling, recovery and IRSA, have not been tested in the live lab.
