@@ -61,7 +61,7 @@ umask 077
 export CLUSTER_NAME=talos-lab
 export K8S_ENDPOINT='https://k8s.example.com:6443' # replace with actual NLB DNS
 
-export TARGET_K8S_VERSION=v1.36.8 # confirm release support matrix
+export TARGET_K8S_VERSION=v1.37.4 # confirm release support matrix
 export INSTALL_DISK='/dev/xvda'    # verify disk for your AMI and instance
 
 talosctl gen secrets -o secrets.yaml
@@ -188,7 +188,7 @@ kind: KubeFlannelCNIConfig
 $patch: delete
 ```
 
-This is a strategic merge patch, not a complete document to deploy by itself. Apply to the control-plane configuration during generation. The default Make workflow does this and installs Cilium before expecting Ready nodes. Do not delete Flannel on a running cluster without a tested migration plan.
+This is a strategic merge patch, not a complete document to deploy by itself. Apply to the control-plane configuration during generation. The Make workflow does this when Cilium is explicitly selected with Kubernetes 1.36.x and installs Cilium before expecting Ready nodes. Do not delete Flannel on a running cluster without a tested migration plan.
 
 ### F. Private etcd network (control plane only)
 
