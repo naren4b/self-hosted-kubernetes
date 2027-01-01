@@ -66,18 +66,41 @@ node_for_ip() {
   jq -ce --arg ip "$1" '[.items[] | select(any(.status.addresses[]?; .type == "InternalIP" and .address == $ip))] | select(length == 1) | .[0]' <<<"$live"
 }
 
-# Accept one worker create/delete, never a replacement or a second managed change.
+# Distinguish refreshed EC2 state from actions the saved plan will apply.
+# Review observed updates, but block drift that changes node identity or security.
 worker_change() {
   jq -ce '
-    select(all(.resource_drift[]?; .change.actions == ["no-op"])) |
+    def summary:
+      .change as $c |
+      {address, actions:$c.actions,
+       fields: ((($c.before // {}) + ($c.after // {})) | keys |
+                map(. as $field | select($c.before[$field] != $c.after[$field])))};
+    def root_disk:
+      [(.root_block_device // [])[] | {volume_id, volume_type, volume_size, encrypted, kms_key_id, delete_on_termination}];
+    def stable_node_refresh:
+      .mode == "managed" and
+      (.address | test("^module[.]infrastructure[.]aws_instance[.]node\\[\"(control-plane|worker)-[1-9][0-9]*\"\\]$")) and
+      .change.actions == ["update"] and
+      (.change as $c |
+        ($c.before.id | type == "string" and length > 0) and
+        ($c.before.private_ip | type == "string" and length > 0) and
+        all(["id", "private_ip", "public_ip", "ami", "instance_type", "subnet_id",
+             "vpc_security_group_ids", "iam_instance_profile", "key_name", "user_data",
+             "user_data_replace_on_change", "associate_public_ip_address", "metadata_options"][];
+            . as $key | $c.before[$key] == $c.after[$key]) and
+        ($c.before | root_disk) == ($c.after | root_disk));
+    [.resource_drift[]? | select(.change.actions != ["no-op"])] as $drift |
+    if any($drift[]; stable_node_refresh | not)
+      then error("Unexpected state drift; inspect before continuing: \($drift | map(summary))")
+      else . end |
     [.resource_changes[]? | select(.mode == "managed" and .change.actions != ["no-op"])] |
-    if length == 0 then {action:"none"}
+    (if length == 0 then {action:"none"}
     elif length == 1 and
       (.[0].address | test("^module[.]infrastructure[.]aws_instance[.]node\\[\"worker-[1-9][0-9]*\"\\]$")) and
       (.[0].change.actions == ["create"] or .[0].change.actions == ["delete"])
     then .[0] | {action:.change.actions[0], key:(.address | capture("\\[\"(?<key>worker-[0-9]+)\"\\]$").key), id:.change.before.id, ip:.change.before.private_ip}
     else error("Only one worker create or delete is allowed; no other managed changes or replacements")
-    end'
+    end) + {observed_drift:($drift | map(summary))}'
 }
 
 check_launch_profile() {
@@ -99,6 +122,10 @@ scale_workers() {
   local plan="$plan_dir/scale.tfplan" change action key count node uid ip current
   tf plan -var=provision_nodes=true -var="machine_config_dir=$CONFIG_DIR" -out="$plan"
   change="$(tf show -json "$plan" | worker_change)" || fail "Unsafe scale plan. No changes applied."
+  if jq -e '.observed_drift | length > 0' <<<"$change" >/dev/null; then
+    echo "Observed state updates (not planned infrastructure changes):"
+    jq -r '.observed_drift[] | "\(.address): \(.fields | join(", "))"' <<<"$change"
+  fi
   action="$(jq -r .action <<<"$change")"
   if [[ "$action" == none ]]; then echo "No worker changes planned."; return; fi
   key="$(jq -r .key <<<"$change")"
