@@ -72,11 +72,14 @@ api_endpoint() {
 check_configs() {
   local file endpoint
   for file in controlplane.yaml worker.yaml talosconfig api-endpoint; do
-    [[ -s "$CONFIG_DIR/$file" ]] || { echo "Missing $CONFIG_DIR/$file. Run config first." >&2; return 1; }
+    [[ -s "$CONFIG_DIR/$file" ]] || { echo "Missing or empty $CONFIG_DIR/$file. Complete Step 1 with the same TALOS_CONFIG_DIR before continuing." >&2; return 1; }
   done
-  endpoint="$(api_endpoint)"
+  if ! endpoint="$(api_endpoint)" || [[ -z "$endpoint" ]]; then
+    echo "Terraform API endpoint is missing. Complete network provisioning first." >&2
+    return 1
+  fi
   [[ "$(cat "$CONFIG_DIR/api-endpoint")" == "$endpoint" ]] || {
-    echo "Machine configuration is for a different API endpoint. Use a fresh configuration directory." >&2
+    echo "Machine configuration is for a different API endpoint. Select the matching Terraform state and TALOS_CONFIG_DIR." >&2
     return 1
   }
   for file in controlplane.yaml worker.yaml; do
@@ -89,8 +92,27 @@ check_configs() {
 }
 
 control_plane_addresses() {
-  public_ip="$(tf output -json nodes | jq -er '."control-plane-1".public_ip | select(length > 0)')"
-  private_ip="$(tf output -json nodes | jq -er '."control-plane-1".private_ip | select(length > 0)')"
+  local nodes
+  if ! nodes="$(tf output -json nodes)" ||
+     ! public_ip="$(jq -er '."control-plane-1".public_ip | strings | select(length > 0)' <<<"$nodes")" ||
+     ! private_ip="$(jq -er '."control-plane-1".private_ip | strings | select(length > 0)' <<<"$nodes")"; then
+    echo "Terraform state has no control-plane-1 with both public and private IPs. Complete Step 1 before bootstrap." >&2
+    return 1
+  fi
+}
+
+# Fail once for missing local inputs or state outputs before retrying readiness.
+check_provisioned() {
+  local tool
+  for tool in terraform jq talosctl kubectl; do
+    command -v "$tool" >/dev/null || {
+      echo "Missing required tool: $tool. Complete the prerequisites first." >&2
+      return 1
+    }
+  done
+  check_configs
+  control_plane_addresses
+  talosctl --talosconfig "$CONFIG_DIR/talosconfig" config info >/dev/null
 }
 
 configure_client() {
@@ -129,11 +151,14 @@ case "${1:-check}" in
       echo "Configuration directory already exists: $CONFIG_DIR. Resume the appropriate individual stage or use a new directory for a fresh cluster." >&2
       exit 1
     }
-    for stage in check network-plan network-apply config plan apply output; do
+    for stage in check network-plan network-apply config plan apply; do
       run_stage "$stage"
     done
+    check_provisioned
+    run_stage output
     ;;
   bootstrap-cluster)
+    check_provisioned
     wait_stage verify
     if [[ -e "$CONFIG_DIR/bootstrapped" ]]; then
       echo "Bootstrap already completed; checking Kubernetes access."
