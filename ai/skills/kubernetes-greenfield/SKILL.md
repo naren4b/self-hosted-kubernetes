@@ -18,7 +18,7 @@ Read [project instructions](../../../AGENTS.md) and the [agent](../../agents/sel
    make -C talos bootstrap
    ```
 
-   The first target runs network/NLB provisioning, generates secrets and machine configs once, then provisions EC2 nodes with user data. The second checks authenticated Talos access, bootstraps etcd once and verifies Kubernetes API access.
+   The first target runs network/NLB provisioning, generates secrets and machine configs once, then provisions EC2 nodes with user data. The second checks authenticated Talos access, bootstraps etcd once, verifies Kubernetes API access and installs the saved CNI profile before checking all expected nodes. Default: Kubernetes v1.36.8, Cilium v1.20.6. Keep kube-proxy; do not migrate existing Flannel clusters.
 4. Review both saved Terraform plans and require explicit approval before applying. Do not allow installation plans with deletion or replacement. Keep bootstrap confirmation and the existing marker guard.
 5. Validate authenticated Talos access, Kubernetes readiness, node status, system pods and etcd health. Report observed results, not expected results.
 
