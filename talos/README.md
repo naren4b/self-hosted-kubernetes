@@ -170,6 +170,10 @@ The initial EICE attempt failed because AWS rejected TCP 50000. A temporary rela
 
 This validates the single-AZ lab, not production HA or workload performance.
 
+## Day 2 operations
+
+See the [Day 2 operations runbook](day2-operations.md) for health checks, certificate and signing-key rotation, upgrades, scaling, backups and recovery.
+
 ## Cleanup
 
 From the Talos Terraform root:
