@@ -1,0 +1,13 @@
+ipam:
+  mode: kubernetes
+kubeProxyReplacement: false
+routingMode: tunnel
+tunnelProtocol: vxlan
+gatewayAPI:
+  enabled: false
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+  ui:
+    enabled: false
