@@ -179,12 +179,16 @@ flowchart TD
     F -->|No| I[Rollback to previous OS image]
 ```
 
-The OS image is replaced in place; the previous image supports rollback. Machine configuration and Kubernetes version are preserved. Upgrade control plane nodes one at a time, preserving etcd quorum, then workers. A single control plane has an API outage during its reboot. Kubernetes upgrades change component images without an OS replacement.
+The OS image is replaced in place; the previous image supports rollback. Machine configuration and Kubernetes version are preserved. This differs from an immutable-node rollout that launches a new instance from a target AMI, drains the old node and terminates it. In-place upgrades still need spare workload capacity during drain. Upgrade control plane nodes one at a time, preserving etcd quorum, then workers. A single control plane has an API outage during its reboot. Kubernetes upgrades change component images without an OS replacement.
 
 - Review the supported version matrix and release notes. Both upgrade targets accept newer patches in the same minor version only. Use a verified etcd snapshot, current config/secrets and workload backups, and a maintenance window. Upgrade Talos one node at a time using its Terraform key. For non-Image Factory installations, supply the compatible installer as `OS_IMAGE`. Kubernetes upgrade previews the changes before confirmation and upgrades the cluster. Both upgrade targets default to the public control plane API IP from Terraform, because the internal NLB is not reachable from the external admin machine. The endpoint must pass a TLS-verified readiness check. For a different reachable API URL, set `K8S_UPGRADE_ENDPOINT=https://host:port`. If TLS fails, use an approved reachable endpoint; never disable verification. Use a kubectl client within one minor version of the server.
 - The commands check the inventory, API, node health and CNI rollouts before/after changes. Upgrading control-plane-1 may interrupt remote access. If an upgrade is interrupted, inspect the original operation and follow the official recovery procedure rather than running another change. Never bootstrap again.
 - Upgrades change live versions, not the launch AMI or original EC2 user data. A local marker blocks further worker creation after an upgrade until the launch profile is reconciled through a reviewed migration. After manual upgrades or CA rotation, also reconcile the original launch configuration before adding nodes. Do not edit generated user data and blindly apply a replacement plan.
 - Control plane scaling, minor-version upgrades and AMI/config migration need separate plans.
+
+### Security patch lifecycle
+
+Talos distributes security fixes for its kernel and bundled OS components as new OS images, not individual package updates. Review [Talos releases](https://github.com/siderolabs/talos/releases) and [security advisories](https://github.com/siderolabs/talos/security/advisories), select a compatible patched release, take backups, and roll out one node at a time. Use `upgrade-os` for Talos, `upgrade-k8s` for Kubernetes, separate Helm upgrades for Cilium, and rebuilt images for application vulnerabilities. The operator schedules and validates patches; patch deployment is not automatic.
 
 ## 5. Backup and restore
 
@@ -205,15 +209,71 @@ Back up the current machine configurations, cluster secrets, Terraform state and
 
 ## 6. Validation
 
-Observed in the AWS test lab on 2027-01-01. See [initial setup results](README.md#2-verify).
+Observed in disposable AWS EC2 labs on 2027-01-01. See [initial setup results](README.md#2-verify).
 
 | Operation | Result |
 | --- | --- |
-| Certificate expiry and TLS verification | Passed. API and administrator certificates valid for about one year; CA about ten years. |
-| Administrator kubeconfig renewal | Passed. New client certificate; CA and API certificate unchanged; both nodes Ready. |
-| Worker scale-up | Passed. One control plane and one worker became one control plane and two workers; all Ready, existing nodes retained. |
-| Worker scale-down | Operator confirmed completion back to one worker. Detailed output not supplied. |
-| Kubernetes patch upgrade | Passed. Operator created the v1.36.7 test cluster, used a public API endpoint override, and reported both nodes Ready on v1.36.8 with Talos v1.15.0 unchanged. |
-| Talos OS upgrade, CA rotation, recovery and IRSA | Not yet live-tested. |
+| Cluster creation | Talos v1.15.0 / Kubernetes v1.36.8 / Cilium v1.20.6 reached Ready with 1 control plane + 1 worker and 3 control planes + 5 workers. |
+| Certificate expiry and TLS verification | Passed. API and administrator certificates valid for about one year; Kubernetes CA about ten years. |
+| Administrator kubeconfig renewal | Passed. New client certificate issued; CA and API server certificate dates unchanged; both nodes Ready. |
+| Worker scale-up | Passed. 1 control plane + 1 worker became 1 control plane + 2 workers; all Ready; existing node names and ages retained. |
+| Worker scale-down | Operator confirmed completion back to one worker; detailed output not supplied. |
+| Kubernetes patch upgrade | Passed. Fresh v1.36.7 cluster upgraded to v1.36.8 using the public API endpoint override. Both nodes Ready; Talos v1.15.0 unchanged. |
+| Talos OS patch upgrade | Passed. Both nodes upgraded from v1.14.8 to v1.14.9, first control plane then worker; kernel changed from 6.18.67 to 6.18.70, containerd remained 2.3.8, Kubernetes remained v1.36.8. Both nodes Ready. Automatic upgrade endpoint selection was used. |
+| Instance reuse during OS upgrade | Both EC2 instances were running with launch times before the upgrade. Kubernetes node names and ages persisted. The original EC2 ID snapshot was not captured, so an exact before/after ID comparison was not performed. |
+| Pending | HA failover, OS upgrade on v1.15.x, automatic endpoint selection for Kubernetes upgrade, minor-version upgrades, root CA rotation, rollback/recovery, IRSA, and workload connectivity/DNS tests. |
 
-The automatic upgrade endpoint selection is locally tested; the live Kubernetes test used the explicit endpoint override.
+### Version-pinned OS upgrade test
+
+The current release stays on `main` (Talos v1.15.0 / Kubernetes v1.36.8). The older baseline is isolated in [release/talos-v1.14.8-k8s-v1.36.8](https://github.com/naren4b/self-hosted-kubernetes/tree/release/talos-v1.14.8-k8s-v1.36.8), with the matching pinned [tag](https://github.com/naren4b/self-hosted-kubernetes/tree/talos-v1.14.8-k8s-v1.36.8). The branch pins secret/config generation and validates the official AMI. Talos 1.14 is past community support; use the older version only for this disposable test.
+
+```bash
+git fetch origin --tags
+git worktree add --detach ../talos-os-test talos-v1.14.8-k8s-v1.36.8
+cd ../talos-os-test
+unset TALOS_VERSION KUBERNETES_VERSION TALOS_CONFIG_DIR TALOSCONFIG KUBECONFIG
+make -C talos ami
+test -e talos/terraform/terraform.tfvars || \
+  cp talos/terraform/terraform.tfvars.example talos/terraform/terraform.tfvars
+```
+
+Set the returned v1.14.8 AMI ID, trusted admin CIDR, one control plane and one worker in the test worktree's tfvars. Keep state and generated credentials independent of `main`. Create the test cluster using `make -C talos create` and verify both nodes Ready. For another Kubernetes patch test, create a separate fresh main-profile lab using `KUBERNETES_VERSION=1.36.7 make -C talos create`, then upgrade to v1.36.8.
+
+For the Talos upgrade test, keep the original ID snapshot in a protected operations directory outside Git, along with verified backups. Set `OPS_DIR` to the absolute path of that directory first, and ensure it exists.
+
+```bash
+umask 077
+terraform -chdir=talos/terraform output -json nodes \
+  | jq -S 'map_values(.id)' > "$OPS_DIR/instance-ids-before.json"
+
+make -C talos upgrade-os NODE=control-plane-1 TARGET_VERSION=v1.14.9
+make -C talos upgrade-os NODE=worker-1 TARGET_VERSION=v1.14.9
+
+terraform -chdir=talos/terraform output -json nodes \
+  | jq -S 'map_values(.id)' | diff "$OPS_DIR/instance-ids-before.json" -
+```
+
+Run the worker upgrade only after the control plane is healthy. Check `kubectl get nodes -o wide`, system pods and EC2 instance status. If the original ID file is missing, the AWS instance launch times can provide evidence of instance reuse, but do not substitute for an exact ID comparison.
+
+### Findings and fixes
+
+| Observed problem | Resolution |
+| --- | --- |
+| Talos health check timed out using the internal NLB from the control plane | Likely NLB hairpinning. Server-side health checks use the local API at localhost with valid TLS; independent kubectl readiness and node checks remain. |
+| Terraform rejected a scale-up plan showing 1 add, 0 changes, 0 destroys | Observed EC2 state refresh updates are distinct from planned actions. The guard permits reviewed refreshes with stable identity and security settings while still rejecting replacements and additional changes. |
+| Kubernetes upgrade timed out on the private NLB from the external admin machine | Use the public control plane API with valid TLS. Both Make upgrade targets now select this endpoint automatically and verify readiness before any change. |
+| kubectl client v1.38 versus server v1.36 produced a version skew warning | Use a matching v1.36.x client or a supported adjacent minor version. |
+| Older test branch initially listed the latest AMI | Unset exported Talos/Kubernetes version selectors and config paths when switching profiles; use the branch-pinned lookup and verify the returned AMI name before provisioning. |
+
+### Cleanup
+
+Destroy only the intended test cluster from its own worktree. Preserve needed backups and remove separately installed cloud workloads first.
+
+```bash
+make -C talos destroy &&
+make -C talos cleanup
+terraform -chdir=talos/terraform state list
+unset TALOS_VERSION KUBERNETES_VERSION TALOS_CONFIG_DIR TALOSCONFIG KUBECONFIG
+```
+
+Confirm the selected state is empty and AWS resources are removed. Keep the version branch/tag for reproducible tests. Do not remove a worktree that still contains live cluster state. Any separate main cluster requires its own approved destroy command if no longer needed. Cleanup of the OS upgrade test has not yet been confirmed.

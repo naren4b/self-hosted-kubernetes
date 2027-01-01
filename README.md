@@ -20,7 +20,7 @@ cd self-hosted-kubernetes
 
 | Track | Status |
 | --- | --- |
-| [Talos](talos/) | Working: Talos v1.15.0, Kubernetes v1.36.8 and Cilium v1.20.6 (3 control planes, 5 workers) |
+| [Talos](talos/) | Working: Talos v1.15.0, Kubernetes v1.36.8 and Cilium v1.20.6 (3 control planes, 5 workers); in-place patch upgrades tested in disposable labs |
 | [Ubuntu + kubeadm](ubuntu/) | Terraform overlay available; Kubernetes installation pending |
 
 Follow the selected track's prerequisites and setup. Keep separate Terraform state per cluster.
