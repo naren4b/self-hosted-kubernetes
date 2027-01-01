@@ -8,7 +8,7 @@
 
 1. Install the selected networking components (Cilium and Hubble).
 2. Configure Gateway API and certificates.
-3. Configure storage and AWS integration.
+3. Configure storage and optional [AWS workload identity (OIDC / IRSA)](aws-workload-identity/).
 4. Install GitOps, identity, security and observability components.
 5. Configure backup and recovery.
 
