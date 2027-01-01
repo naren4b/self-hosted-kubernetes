@@ -11,3 +11,11 @@ Build a practical self-hosted Kubernetes platform with a shared Terraform infras
 - Never provision, modify or destroy infrastructure without explicit owner approval.
 - Use task branches and owner-reviewed PRs. Record actual test results; do not claim unverified production readiness.
 - Keep documentation short, with prerequisites followed by numbered setup steps. Add files and directories only when needed.
+
+## Agent and follow-up skills
+
+For installation, troubleshooting or Day 2 follow-ups, read the [self-hosted Kubernetes agent](ai/agents/self-hosted-kubernetes/Agent.md) and the relevant skill linked there.
+
+- Talos installation stays greenfield with two Make targets. Do not add automatic recovery or migration behavior to bypass an intentional one-time safety check.
+- Diagnose pasted errors before changing the repository. Ask only for missing evidence, give a concise next safe action and expand only on request.
+- Keep agent definitions and skills in the owner repository's `ai/` tree. Use the latest runbooks as the technical source of truth.
