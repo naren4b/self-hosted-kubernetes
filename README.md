@@ -34,7 +34,7 @@ Choose one OS track per cluster. The node count, instance type and disk size are
 
 ## Status
 
-The Talos AWS workflow now uses boot-time machine configurations and a stable internal API NLB. The previous manual-config lab is not compatible with this clean deployment workflow. The single-AZ Talos AWS lab was validated: Talos v1.15.0, Kubernetes v1.38.0, one Ready control plane and one Ready private worker. See [Talos validation and setup](talos/) and [endpoint trade-offs](talos/terraform/). New Talos clusters target Kubernetes v1.36.8 with Cilium v1.20.6; this profile has not been tested on AWS yet. Ubuntu installation and the remaining common platform workflows are pending.
+The Talos AWS workflow now uses boot-time machine configurations and a stable internal API NLB. The previous manual-config lab is not compatible with this clean deployment workflow. The single-AZ Talos AWS lab was validated: Talos v1.15.0, Kubernetes v1.38.0, one Ready control plane and one Ready private worker. See [Talos validation and setup](talos/) and [endpoint trade-offs](talos/terraform/). This release profile defaults to Kubernetes v1.38.0 with Flannel. Cilium v1.20.6 is offered only with an explicit Kubernetes v1.36.x selection. The release profile needs fresh AWS validation. Ubuntu installation and the remaining common platform workflows are pending.
 
 ## References
 
