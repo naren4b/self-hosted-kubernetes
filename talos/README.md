@@ -34,27 +34,49 @@ flowchart TD
 | Kubernetes lifecycle | kubeadm and supporting tools | talosctl |
 | Troubleshooting | Linux commands | Talos API and diagnostics |
 
-### Lifecycle boundaries
+### Installation and initial trust
 
 ```mermaid
-flowchart TD
-    A["Terraform: infrastructure lifecycle"] --> B["VPC, compute, networking, storage"]
-    C["talosctl: node and cluster lifecycle"] --> D["Machine config, bootstrap, upgrades, diagnostics"]
-    E["kubectl / Argo CD: workload lifecycle"] --> F["Deploy, scale, reconcile applications"]
-    B --> D --> F
+flowchart LR
+    A[Terraform network and API NLB] --> B[talosctl generate CA and machine configs]
+    B --> C[EC2 user data]
+    C --> D[Talos boots and reads IMDS]
+    D --> E[Authenticated Talos API 50000]
+    E --> F[Bootstrap etcd once]
+    F --> G[Kubernetes API 6443]
 ```
 
-- **Security:** Smaller host attack surface; machine secrets, API access and workload security still need protection.
-- **Speed:** Fewer manual OS and Kubernetes installation steps.
-- **Scale and reliability:** Repeatable node configurations reduce drift and manual errors.
-- **Control:** The platform team retains ownership of the self-hosted cluster.
-- **Cost:** Standardization may reduce operational overhead; infrastructure costs still depend on topology and usage.
+Terraform provisions the VMs and network. The Talos AMI boots Linux and `machined` (PID 1). The OS retrieves its initial configuration from EC2 user data via the Instance Metadata Service (IMDS). It starts the required OS and Kubernetes services according to the node role.
 
-The DC Bootstrap goal is to reuse the Talos lifecycle across EC2, bare metal, private cloud, edge and regional data centers. Infrastructure provisioning and machine configuration delivery vary by environment. Phase 1 validates only the AWS EC2 path; Argo CD, other environments and HA are future work.
+- **Trust:** `talosctl` generates the CA and credentials on the administrator machine before the VMs exist. Both client and server authenticate with mutual TLS (mTLS) after configuration.
+- **Without configuration:** A fresh node exposes a limited maintenance API with a temporary self-signed certificate. Initial API configuration requires `--insecure` and a trusted provisioning network; verify the console certificate fingerprint. Do not expose this mode publicly.
+- **With EC2 user data:** Nodes load the generated configuration at boot without needing an unauthenticated remote configuration request, provided delivery succeeds. The private worker needs no public IP, SSH or bastion for this setup.
 
-**Trade-offs:** Host troubleshooting moves from SSH to the Talos API. Arbitrary host packages are not installed in the usual way; supported system extensions and custom images are available. The team still owns HA, etcd backups, disaster recovery, upgrades, access control and application security. Ubuntu with kubeadm remains a valid option when general-purpose host flexibility is required.
+### Lifecycle and upgrade
 
-References: [Talos FAQs](https://docs.siderolabs.com/talos/v1.15/troubleshooting/faqs), [machine configuration](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/editing-machine-configuration), [OS upgrades](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/lifecycle-management/upgrading-talos).
+| Operation | Tool |
+| --- | --- |
+| Infrastructure | Terraform |
+| OS install and configuration | Talos AMI, machine config, talosctl |
+| OS upgrade and rollback | `talosctl upgrade`, `talosctl rollback` |
+| Kubernetes upgrade | `talosctl upgrade-k8s` |
+| Kubernetes verification | kubectl, talosctl |
+
+OS upgrades replace the versioned OS image and retain configuration, using the previous boot image for rollback. Kubernetes component upgrades are separate. Back up cluster and application data and upgrade nodes in sequence. The Phase 1 single-control-plane and single-worker topology cannot guarantee zero downtime.
+
+### Security and architecture fit
+
+Talos reduces host attack surface through an immutable system image, no SSH or interactive shell, and a role-controlled API. Protect certificate keys, generated machine configs, EC2 user data, Terraform state and management endpoints. User data is not a secrets store.
+
+Talos fits self-hosted platforms that need repeatable installation, security and consistent lifecycle management across cloud, bare metal and edge. Use a managed Kubernetes service when the team wants to delegate control-plane operations, or a general-purpose OS when host software flexibility is required. HA, backups, upgrades, disaster recovery and workload security remain the platform team's responsibility.
+
+### AWS workload identity (IRSA)
+
+IRSA (IAM Roles for Service Accounts) is separate from Talos API authentication. A self-hosted Kubernetes cluster can use an OIDC issuer, public verification keys, an IAM OIDC provider and restricted IAM role trust to exchange service account tokens for temporary AWS credentials via STS. This avoids embedding static AWS keys in workloads.
+
+Phase 1 validated installation on EC2. OS upgrades, rollback, IRSA, HA and other deployment environments are documented capabilities or future validation, not tested results.
+
+See the [machine configuration cheat sheet](machine-config-cheat-sheet.md) for the boot and trust flows, patch examples, upgrade commands, RBAC and IRSA design. Official references: [Talos API security](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/insecure), [OS upgrades](https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/lifecycle-management/upgrading-talos), [Kubernetes upgrades](https://docs.siderolabs.com/kubernetes-guides/advanced-guides/upgrading-kubernetes), [IRSA with Talos](https://docs.siderolabs.com/talos/v1.15/security/iam-roles-for-service-accounts), [AWS metadata and user data](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-metadata.html).
 
 ## Prerequisites
 
