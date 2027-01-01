@@ -21,6 +21,7 @@ Read [project instructions](../../../AGENTS.md), the [agent](../../agents/self-h
 | --- | --- |
 | Configuration directory already exists | Is the intended Terraform state for a previous, partial or active deployment? |
 | Existing nodes or deletion/replacement blocked | Review state and plan, stop installation rather than bypass the guard |
+| Missing controlplane.yaml / verify failed after retries | Check whether provisioning completed and both Make targets used the same configuration directory |
 | Missing or mismatched API endpoint in config | Compare current Terraform NLB output and saved config endpoint without printing secrets |
 | Talos API unavailable | Check EC2 status, reachable endpoint, trusted CIDR and TCP 50000, then authenticated Talos version |
 | Bootstrap failed or uncertain | Check actual etcd service and member state; do not bootstrap again blindly |
@@ -45,6 +46,18 @@ make -C talos bootstrap
 ```
 
 Keep the same directory in both commands. Only run them after owner approval. For an existing cluster, use current credentials and the Day 2 runbook. For a partial deployment, resume the specific documented stage after reviewing state and plans; never generate new trust material. Do not delete the directory or overwrite it to bypass the guard.
+
+### Missing machine configuration example
+
+If bootstrap reports missing controlplane.yaml or worker.yaml, check the configuration directory and Terraform state before retrying:
+
+```bash
+printf '%s\n' "${TALOS_CONFIG_DIR:-$PWD/talos/.local/aws-userdata}"
+ls -la "${TALOS_CONFIG_DIR:-$PWD/talos/.local/aws-userdata}"
+terraform -chdir=talos/terraform state list
+```
+
+Ask for the last relevant lines of the Terraform step, with sensitive details removed. Missing local files cannot be fixed by waiting for API readiness. If Step 1 failed, identify which stage failed; if it succeeded using another directory, select that exact directory. Do not generate replacement cluster credentials or run bootstrap before the correct config and infrastructure are verified.
 
 ## Response
 
