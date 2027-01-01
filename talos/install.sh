@@ -7,6 +7,7 @@ MODULE_DIR="$(cd "$TALOS_DIR/../terraform" && pwd)"
 VARS_FILE="$TALOS_DIR/terraform/terraform.tfvars"
 PLAN_FILE="$TF_DIR/talos.tfplan"
 NETWORK_PLAN="$TF_DIR/network.tfplan"
+DESTROY_PLAN="$TF_DIR/destroy.tfplan"
 CONFIG_DIR="$(realpath -m "${TALOS_CONFIG_DIR:-$TALOS_DIR/.local/aws-userdata}")"
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.38.0}"
 umask 077
@@ -63,6 +64,71 @@ no_existing_nodes() {
     echo "$state" >&2
     return 1
   fi
+}
+
+# Use the selected state, and never treat an unreadable state as empty.
+require_empty_state() {
+  local state
+  if ! state="$(tf state list)"; then
+    echo "Cannot verify Terraform state. Refusing cleanup." >&2
+    return 1
+  fi
+  if [[ -n "$state" ]]; then
+    echo "Terraform still tracks resources. Refusing cleanup until destruction is complete." >&2
+    return 1
+  fi
+}
+
+destroy_cluster() {
+  local state endpoint confirm
+  check_vars
+  echo "Terraform workspace:"
+  tf workspace show
+  state="$(tf state list)"
+  if [[ -z "$state" ]]; then
+    echo "No tracked resources in the selected state. No destroy performed."
+    return 0
+  fi
+  if [[ -s "$CONFIG_DIR/api-endpoint" ]]; then
+    if ! endpoint="$(api_endpoint)" || [[ "$(cat "$CONFIG_DIR/api-endpoint")" != "$endpoint" ]]; then
+      echo "Selected configuration and Terraform API endpoint do not match. Verify the workspace and TALOS_CONFIG_DIR before destroying." >&2
+      return 1
+    fi
+  fi
+  tf plan -destroy -var=provision_nodes=false -out="$DESTROY_PLAN"
+  chmod 600 "$DESTROY_PLAN"
+  tf show "$DESTROY_PLAN"
+  read -r -p "Destroy the selected cluster and its root disks? Type destroy: " confirm
+  [[ "$confirm" == "destroy" ]] || { echo "Cancelled."; return 1; }
+  tf apply "$DESTROY_PLAN"
+  require_empty_state
+  echo "Terraform state is empty. Verify AWS resources are gone before cleaning up local credentials."
+}
+
+cleanup_cluster() {
+  local local_root confirm
+  local_root="$(realpath -m "$TALOS_DIR/.local")"
+  # Restrict automatic cleanup to generated configuration directories.
+  if [[ "$CONFIG_DIR" != "$local_root/"* || "$CONFIG_DIR" == "$local_root" ]]; then
+    echo "Refusing automatic cleanup outside $local_root. Review the custom configuration directory manually." >&2
+    return 1
+  fi
+  require_empty_state
+  echo "Terraform workspace:"
+  tf workspace show
+  echo "Configuration directory: $CONFIG_DIR"
+  read -r -p "Confirm the selected cluster is destroyed and required backups are retained. Remove local generated files? Type cleanup: " confirm
+  [[ "$confirm" == "cleanup" ]] || { echo "Cancelled."; return 1; }
+  if [[ -d "$CONFIG_DIR" ]]; then
+    rm -f -- "$CONFIG_DIR/"{time-server-patch.yaml,secrets.yaml,controlplane.yaml,worker.yaml,talosconfig,api-endpoint,bootstrapped,kubeconfig}
+    if ! rmdir -- "$CONFIG_DIR"; then
+      echo "Configuration directory retained because it is not empty or cannot be removed. Preserve remaining files or choose a fresh configuration directory." >&2
+      return 1
+    fi
+  fi
+  rm -f -- "$NETWORK_PLAN" "$PLAN_FILE" "$DESTROY_PLAN"
+  echo "Generated configuration and plans cleaned. Terraform state and tfvars retained."
+  echo "Unset stale credentials in your shell: unset TALOSCONFIG KUBECONFIG"
 }
 
 api_endpoint() {
@@ -166,6 +232,12 @@ case "${1:-check}" in
       run_stage bootstrap
     fi
     wait_stage kubeconfig
+    ;;
+  destroy)
+    destroy_cluster
+    ;;
+  cleanup)
+    cleanup_cluster
     ;;
   check)
     curl --version
@@ -287,7 +359,7 @@ EOF
     kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get pods -A
     ;;
   *)
-    echo "Usage: bash talos/install.sh [provision|bootstrap-cluster|check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
+    echo "Usage: bash talos/install.sh [provision|bootstrap-cluster|destroy|cleanup|check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
     exit 2
     ;;
 esac
