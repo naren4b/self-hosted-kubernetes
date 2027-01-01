@@ -4,16 +4,45 @@ Follow the [Talos AWS installation guide](https://docs.siderolabs.com/talos/v1.1
 
 ## Prerequisites
 
-From the repository root, install Make, AWS CLI, Terraform, curl, jq, talosctl v1.15.0 and kubectl v1.38.0. Use an AWS identity with EC2 and ELB permissions. Start with a fresh deployment and separate Terraform state.
+Run commands from the repository root.
+
+### Required tools and access
+
+- Git, Make, Terraform (1.5 or later, below 2.0), AWS CLI, curl and jq.
+- talosctl v1.15.0 and kubectl v1.38.0 for the current lab.
+- Configured AWS credentials with the required EC2 and ELB permissions. Verify the intended AWS account, region and Terraform workspace.
 
 ```bash
 make -C talos check
 make -C talos ami
+```
+
+### Deployment profile
+
+```bash
 cp -n talos/terraform/terraform.tfvars.example talos/terraform/terraform.tfvars
 curl -4 -fsS https://ipconfig.io/
 ```
 
-Edit the local tfvars: set your trusted admin CIDR, verify the AMI and choose instance sizes, disks and node counts. The default lab has one public control plane, one private worker, NAT and an internal API NLB. Do not set `provision_nodes = false` in tfvars. For another fresh deployment, choose a new absolute `TALOS_CONFIG_DIR` and use it consistently in both steps.
+Edit `talos/terraform/terraform.tfvars`: verify the region-specific AMI, set your trusted admin IPv4 CIDR, and choose node counts, instance types and disk sizes. The default lab has one public control plane, one private worker, NAT and an internal API NLB. Do not set `provision_nodes = false` in tfvars.
+
+### Clean starting environment (before every create)
+
+- For a new cluster, use separate Terraform state. For a repeat deployment, confirm the previous cluster was destroyed and its selected state has no tracked resources.
+- The selected machine configuration directory must not exist. The default is `talos/.local/aws-userdata`. For a custom directory, use an absolute `TALOS_CONFIG_DIR` consistently for the entire lifecycle.
+- If the previous deployment still exists, do not recreate it. Complete [destroy and cleanup](#destroy-and-cleanup) only when the intended cluster may be removed.
+
+```bash
+# For a previously initialized deployment, expect no tracked resources.
+terraform -chdir=talos/terraform state list
+
+# Expect success (exit code 0) with no output.
+test ! -e "${TALOS_CONFIG_DIR:-$PWD/talos/.local/aws-userdata}"
+```
+
+A genuinely new deployment may not have Terraform state yet; distinguish this from an unreadable or incorrect state. An empty state is not proof that resources in another state or AWS account are gone. Never delete configurations to bypass the check.
+
+After the prerequisites are satisfied, run either the two steps below or the combined shortcut `make -C talos create` (not both). For repeat deployments, keep the same reviewed tfvars and complete destroy and cleanup between cycles.
 
 ## Step 1. Terraform
 
