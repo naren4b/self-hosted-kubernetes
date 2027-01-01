@@ -21,15 +21,33 @@ Edit the local tfvars: set your trusted admin CIDR, verify the AMI and choose in
 make -C talos terraform
 ```
 
-Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow.
+Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow. Step 1 checks its machine configurations and control-plane outputs before reporting success.
 
 ## Step 2. Talos bootstrap
+
+EC2 user data configures Talos OS automatically, but does not initialize etcd for a new cluster. The bootstrap command is still required once.
+
+```mermaid
+flowchart TD
+    A[Talos OS boots] --> B{Machine configuration available?}
+    B -->|No| C[Maintenance mode]
+    C --> D[Receive configuration]
+    B -->|Yes| E[Configured mode]
+    D --> E
+    E --> F[Start required node services]
+    F --> G{New cluster?}
+    G -->|Yes| H[talosctl bootstrap on one control plane]
+    H --> I[Initialize etcd]
+    I --> J[Kubernetes operational]
+    G -->|No| K[Join or rejoin existing cluster]
+    K --> J
+```
 
 ```bash
 make -C talos bootstrap
 ```
 
-Verifies authenticated Talos API access, asks for confirmation to bootstrap etcd once, and waits for Kubernetes API access with bounded retries. It displays the nodes and system pods. For the default lab:
+Checks the required local machine configurations, matching API endpoint, Terraform control-plane outputs and tools before any readiness retries. If a prerequisite is missing, it stops immediately. It then verifies authenticated Talos API access, asks for confirmation to bootstrap etcd once, and waits for Kubernetes API access with bounded retries. It displays the nodes and system pods. For the default lab:
 
 ```bash
 export KUBECONFIG="$PWD/talos/.local/aws-userdata/kubeconfig"
@@ -211,17 +229,47 @@ This validates the single-AZ lab, not production HA or workload performance.
 
 See the [Day 2 operations runbook](day2-operations.md) for health checks, certificate and signing-key rotation, upgrades, scaling, backups and recovery.
 
-## Cleanup
+## Destroy and cleanup
 
-From the Talos Terraform root:
+From the repository root, using the original Terraform workspace, tfvars and `TALOS_CONFIG_DIR`:
+
+```bash
+make -C talos destroy
+make -C talos cleanup
+```
+
+- Destroy checks the selected Terraform workspace and, if present, the saved machine-config endpoint, then displays a Terraform destroy plan. Type `destroy` only after review. It removes the selected cluster and its root disks, then checks Terraform state.
+- Cleanup requires readable, empty Terraform state and a separate `cleanup` confirmation. Verify AWS resources are gone and preserve any required backups first. It removes only known generated configuration files in the selected directory under `talos/.local/` and the three saved plans. It retains Terraform state, tfvars, other configuration directories and any additional files in the selected directory. For custom paths outside `talos/.local/`, clean up the generated files manually.
+
+Unset expired access credentials in your shell:
+
+```bash
+unset TALOSCONFIG KUBECONFIG
+```
+
+<details>
+<summary>Manual Terraform destroy (alternative)</summary>
+
+From the Talos Terraform root, with the original state and profile:
 
 ```bash
 cd talos/terraform
 terraform plan -destroy -var=provision_nodes=false -out=destroy.tfplan
+# Review the plan and approve before applying.
 terraform apply destroy.tfplan
 terraform state list
 ```
 
-Review the destroy plan. This removes the cluster and its root disks. Use a new configuration directory for a new cluster.
+</details>
+
+## Repeat the lifecycle
+
+After both commands succeed and the selected configuration directory is removed, a fresh cluster can use the same deployment profile and state. The installer generates fresh secrets and bootstrap information for each new cluster.
+
+```bash
+make -C talos create
+```
+
+This is a shortcut for `make terraform` followed by `make bootstrap`. The two separate targets remain available and the same review and bootstrap prompts apply. Keep the original configuration directory selected until cleanup finishes. If additional files prevent directory removal, preserve them elsewhere or choose a new configuration directory.
 
 Never commit machine configs, secrets, user data, state, plans or kubeconfig. Protect EC2 user-data access and Terraform storage. This single-AZ lab keeps fixed workers and does not enable KubeSpan or an Auto Scaling Group; those are separate production enhancements.

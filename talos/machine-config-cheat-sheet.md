@@ -39,8 +39,11 @@ flowchart TD
     D -->|No| F[Maintenance API with temporary certificate]
     F -->|Trusted provisioning| E
     E --> G[Authenticated API and role-specific services]
-    G --> H[Bootstrap etcd once on a new cluster]
-    H --> I[Kubernetes API and workers ready]
+    G --> H{New cluster?}
+    H -->|Yes| I[Bootstrap etcd once on one control plane]
+    I --> J[Kubernetes API and workers ready]
+    H -->|No| K[Join or rejoin existing cluster]
+    K --> J
 ```
 
 `machined` is the Talos system manager (PID 1). `apid` exposes the OS API; `trustd` helps workers establish trust; containerd and kubelet handle workloads. Control planes also run etcd and the Kubernetes control-plane static pods.

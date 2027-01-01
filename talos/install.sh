@@ -7,6 +7,7 @@ MODULE_DIR="$(cd "$TALOS_DIR/../terraform" && pwd)"
 VARS_FILE="$TALOS_DIR/terraform/terraform.tfvars"
 PLAN_FILE="$TF_DIR/talos.tfplan"
 NETWORK_PLAN="$TF_DIR/network.tfplan"
+DESTROY_PLAN="$TF_DIR/destroy.tfplan"
 CONFIG_DIR="$(realpath -m "${TALOS_CONFIG_DIR:-$TALOS_DIR/.local/aws-userdata}")"
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.38.0}"
 umask 077
@@ -65,6 +66,71 @@ no_existing_nodes() {
   fi
 }
 
+# Use the selected state, and never treat an unreadable state as empty.
+require_empty_state() {
+  local state
+  if ! state="$(tf state list)"; then
+    echo "Cannot verify Terraform state. Refusing cleanup." >&2
+    return 1
+  fi
+  if [[ -n "$state" ]]; then
+    echo "Terraform still tracks resources. Refusing cleanup until destruction is complete." >&2
+    return 1
+  fi
+}
+
+destroy_cluster() {
+  local state endpoint confirm
+  check_vars
+  echo "Terraform workspace:"
+  tf workspace show
+  state="$(tf state list)"
+  if [[ -z "$state" ]]; then
+    echo "No tracked resources in the selected state. No destroy performed."
+    return 0
+  fi
+  if [[ -s "$CONFIG_DIR/api-endpoint" ]]; then
+    if ! endpoint="$(api_endpoint)" || [[ "$(cat "$CONFIG_DIR/api-endpoint")" != "$endpoint" ]]; then
+      echo "Selected configuration and Terraform API endpoint do not match. Verify the workspace and TALOS_CONFIG_DIR before destroying." >&2
+      return 1
+    fi
+  fi
+  tf plan -destroy -var=provision_nodes=false -out="$DESTROY_PLAN"
+  chmod 600 "$DESTROY_PLAN"
+  tf show "$DESTROY_PLAN"
+  read -r -p "Destroy the selected cluster and its root disks? Type destroy: " confirm
+  [[ "$confirm" == "destroy" ]] || { echo "Cancelled."; return 1; }
+  tf apply "$DESTROY_PLAN"
+  require_empty_state
+  echo "Terraform state is empty. Verify AWS resources are gone before cleaning up local credentials."
+}
+
+cleanup_cluster() {
+  local local_root confirm
+  local_root="$(realpath -m "$TALOS_DIR/.local")"
+  # Restrict automatic cleanup to generated configuration directories.
+  if [[ "$CONFIG_DIR" != "$local_root/"* || "$CONFIG_DIR" == "$local_root" ]]; then
+    echo "Refusing automatic cleanup outside $local_root. Review the custom configuration directory manually." >&2
+    return 1
+  fi
+  require_empty_state
+  echo "Terraform workspace:"
+  tf workspace show
+  echo "Configuration directory: $CONFIG_DIR"
+  read -r -p "Confirm the selected cluster is destroyed and required backups are retained. Remove local generated files? Type cleanup: " confirm
+  [[ "$confirm" == "cleanup" ]] || { echo "Cancelled."; return 1; }
+  if [[ -d "$CONFIG_DIR" ]]; then
+    rm -f -- "$CONFIG_DIR/"{time-server-patch.yaml,secrets.yaml,controlplane.yaml,worker.yaml,talosconfig,api-endpoint,bootstrapped,kubeconfig}
+    if ! rmdir -- "$CONFIG_DIR"; then
+      echo "Configuration directory retained because it is not empty or cannot be removed. Preserve remaining files or choose a fresh configuration directory." >&2
+      return 1
+    fi
+  fi
+  rm -f -- "$NETWORK_PLAN" "$PLAN_FILE" "$DESTROY_PLAN"
+  echo "Generated configuration and plans cleaned. Terraform state and tfvars retained."
+  echo "Unset stale credentials in your shell: unset TALOSCONFIG KUBECONFIG"
+}
+
 api_endpoint() {
   tf output -raw kubernetes_api_endpoint
 }
@@ -72,11 +138,14 @@ api_endpoint() {
 check_configs() {
   local file endpoint
   for file in controlplane.yaml worker.yaml talosconfig api-endpoint; do
-    [[ -s "$CONFIG_DIR/$file" ]] || { echo "Missing $CONFIG_DIR/$file. Run config first." >&2; return 1; }
+    [[ -s "$CONFIG_DIR/$file" ]] || { echo "Missing or empty $CONFIG_DIR/$file. Complete Step 1 with the same TALOS_CONFIG_DIR before continuing." >&2; return 1; }
   done
-  endpoint="$(api_endpoint)"
+  if ! endpoint="$(api_endpoint)" || [[ -z "$endpoint" ]]; then
+    echo "Terraform API endpoint is missing. Complete network provisioning first." >&2
+    return 1
+  fi
   [[ "$(cat "$CONFIG_DIR/api-endpoint")" == "$endpoint" ]] || {
-    echo "Machine configuration is for a different API endpoint. Use a fresh configuration directory." >&2
+    echo "Machine configuration is for a different API endpoint. Select the matching Terraform state and TALOS_CONFIG_DIR." >&2
     return 1
   }
   for file in controlplane.yaml worker.yaml; do
@@ -89,8 +158,27 @@ check_configs() {
 }
 
 control_plane_addresses() {
-  public_ip="$(tf output -json nodes | jq -er '."control-plane-1".public_ip | select(length > 0)')"
-  private_ip="$(tf output -json nodes | jq -er '."control-plane-1".private_ip | select(length > 0)')"
+  local nodes
+  if ! nodes="$(tf output -json nodes)" ||
+     ! public_ip="$(jq -er '."control-plane-1".public_ip | strings | select(length > 0)' <<<"$nodes")" ||
+     ! private_ip="$(jq -er '."control-plane-1".private_ip | strings | select(length > 0)' <<<"$nodes")"; then
+    echo "Terraform state has no control-plane-1 with both public and private IPs. Complete Step 1 before bootstrap." >&2
+    return 1
+  fi
+}
+
+# Fail once for missing local inputs or state outputs before retrying readiness.
+check_provisioned() {
+  local tool
+  for tool in terraform jq talosctl kubectl; do
+    command -v "$tool" >/dev/null || {
+      echo "Missing required tool: $tool. Complete the prerequisites first." >&2
+      return 1
+    }
+  done
+  check_configs
+  control_plane_addresses
+  talosctl --talosconfig "$CONFIG_DIR/talosconfig" config info >/dev/null
 }
 
 configure_client() {
@@ -129,11 +217,14 @@ case "${1:-check}" in
       echo "Configuration directory already exists: $CONFIG_DIR. Resume the appropriate individual stage or use a new directory for a fresh cluster." >&2
       exit 1
     }
-    for stage in check network-plan network-apply config plan apply output; do
+    for stage in check network-plan network-apply config plan apply; do
       run_stage "$stage"
     done
+    check_provisioned
+    run_stage output
     ;;
   bootstrap-cluster)
+    check_provisioned
     wait_stage verify
     if [[ -e "$CONFIG_DIR/bootstrapped" ]]; then
       echo "Bootstrap already completed; checking Kubernetes access."
@@ -141,6 +232,12 @@ case "${1:-check}" in
       run_stage bootstrap
     fi
     wait_stage kubeconfig
+    ;;
+  destroy)
+    destroy_cluster
+    ;;
+  cleanup)
+    cleanup_cluster
     ;;
   check)
     curl --version
@@ -262,7 +359,7 @@ EOF
     kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get pods -A
     ;;
   *)
-    echo "Usage: bash talos/install.sh [provision|bootstrap-cluster|check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
+    echo "Usage: bash talos/install.sh [provision|bootstrap-cluster|destroy|cleanup|check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
     exit 2
     ;;
 esac
