@@ -46,7 +46,7 @@ check_nodes() {
 
 check_health() {
   check_client
-  kube --request-timeout=15s get --raw=/readyz
+  kube --request-timeout=15s get --raw=/readyz || fail "Kubernetes API is not ready."
   echo
   check_nodes
   local cp workers
@@ -54,7 +54,9 @@ check_health() {
   workers="$(jq -r '[.[] | select(.role == "worker") | .private_ip] | join(",")' <<<"$inventory")"
   local args=(--control-plane-nodes "$cp")
   if [[ -n "$workers" ]]; then args+=(--worker-nodes "$workers"); fi
-  talos -n "$private_ip" health "${args[@]}" --wait-timeout=3m
+  # Run on the control plane and avoid NLB self-connections. Talos includes 127.0.0.1 in the API certificate SANs.
+  talos -n "$private_ip" health --server=true --k8s-endpoint=https://127.0.0.1:6443 "${args[@]}" --wait-timeout=3m \
+    || fail "Talos cluster health check failed. Inspect the cluster before continuing."
   if [[ "$selected_cni" == cilium ]]; then
     bash "$CILIUM_DIR/install.sh" verify "$CONFIG_DIR/kubeconfig"
   fi
