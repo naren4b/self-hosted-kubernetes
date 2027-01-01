@@ -9,7 +9,7 @@ Run commands from the repository root.
 ### Required tools and access
 
 - Git, Make, Terraform (1.5 or later, below 2.0), AWS CLI, curl and jq.
-- talosctl v1.15.0 and kubectl v1.38.0 for the current lab.
+- talosctl v1.15.0, kubectl v1.36.8 and Helm 4 (for Cilium).
 - Configured AWS credentials with the required EC2 and ELB permissions. Verify the intended AWS account, region and Terraform workspace.
 
 ```bash
@@ -25,6 +25,10 @@ curl -4 -fsS https://ipconfig.io/
 ```
 
 Edit `talos/terraform/terraform.tfvars`: verify the region-specific AMI, set your trusted admin IPv4 CIDR, and choose node counts, instance types and disk sizes. The default lab has one public control plane, one private worker, NAT and an internal API NLB. Do not set `provision_nodes = false` in tfvars.
+
+### Kubernetes and CNI
+
+New clusters default to Kubernetes v1.36.8 and Cilium v1.20.6 with Hubble Relay and kube-proxy. The CNI selection is saved with the machine configuration; existing Flannel clusters are not migrated. Cilium 1.20.6 lists Kubernetes 1.36 among its tested versions. For a fresh Flannel cluster, set `TALOS_CNI=flannel` before Step 1. `KUBERNETES_VERSION` accepts a version without the `v` prefix (for example, `1.36.8`).
 
 ### Clean starting environment (before every create)
 
@@ -50,7 +54,7 @@ After the prerequisites are satisfied, run either the two steps below or the com
 make -C talos terraform
 ```
 
-Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow. Step 1 checks its machine configurations and control-plane outputs before reporting success.
+Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. The default profile removes the Flannel configuration from the control plane before launch. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow. Step 1 checks its machine configurations and control-plane outputs before reporting success.
 
 ## Step 2. Talos bootstrap
 
@@ -76,7 +80,7 @@ flowchart TD
 make -C talos bootstrap
 ```
 
-Checks the required local machine configurations, matching API endpoint, Terraform control-plane outputs and tools before any readiness retries. If a prerequisite is missing, it stops immediately. It verifies authenticated Talos API access and asks for confirmation to bootstrap etcd once. After a fresh bootstrap, it waits 30 seconds before attempting Kubernetes API access with bounded retries. Once the API is ready, it checks all expected node private IPs from Terraform state against Kubernetes Ready nodes (up to 60 checks, 10 seconds between checks). Success requires every expected node to be Ready, then it displays the nodes and system pods. If readiness times out, rerun the bootstrap target with the same configuration to resume checks without reinitializing etcd. For the default lab:
+Checks the required local machine configurations, matching API endpoint, Terraform control-plane outputs and tools before any readiness retries. If a prerequisite is missing, it stops immediately. It verifies authenticated Talos API access and asks for confirmation to bootstrap etcd once. After a fresh bootstrap, it waits 30 seconds before attempting Kubernetes API access with bounded retries. Once the API is ready, it installs Cilium using the pinned Helm chart (if selected in Step 1). It then checks all expected node private IPs from Terraform state against Kubernetes Ready nodes (up to 60 checks, 10 seconds between checks). Success requires every expected node to be Ready. For Cilium, the Cilium agent, operator, Hubble Relay and CoreDNS rollouts must also succeed. It then displays nodes and system pods. If readiness times out, rerun the bootstrap target with the same configuration to resume checks without reinitializing etcd. For the default lab:
 
 ```bash
 export KUBECONFIG="$PWD/talos/.local/aws-userdata/kubeconfig"
@@ -155,9 +159,21 @@ kubectl get nodes -o wide
 kubectl get pods -A
 ```
 
+For the Cilium profile, complete the installation and readiness checks with `make -C talos bootstrap` after the manual bootstrap. The bootstrap marker prevents a second etcd initialization.
+
 The kubeconfig step can be repeated: a new file is generated and its TLS/API access is verified before replacing the local kubeconfig. The private NLB DNS name remains the cluster API endpoint. The lab kubeconfig connects to the public control-plane IP from the trusted admin CIDR, while verifying the certificate against the NLB DNS name. No TLS verification is disabled. If using a custom config directory, use its kubeconfig path instead.
 
 </details>
+
+### Verify Cilium
+
+```bash
+kubectl -n kube-system get daemonsets cilium kube-proxy
+kubectl -n kube-system get deployments cilium-operator hubble-relay coredns
+kubectl get pods -A
+```
+
+Flannel must be absent for the Cilium profile. See the [common Cilium installer and values](../platform/cilium/) and [Talos-specific values](patches/cilium-values.yaml). Run cross-node connectivity and DNS tests before deploying applications. The new profile is not yet validated on AWS.
 
 ## Why Talos?
 
@@ -252,7 +268,7 @@ See the [machine configuration cheat sheet](machine-config-cheat-sheet.md) for t
 
 The initial EICE attempt failed because AWS rejected TCP 50000. A temporary relay pod was explored but is not part of the final design. The official user-data approach joined the private worker without either workaround.
 
-This validates the single-AZ lab, not production HA or workload performance.
+This validates the single-AZ lab, not production HA or workload performance. On 2027-01-01, the owner also observed all eight nodes Ready (three control planes and five private workers) with v1.38.0 and Flannel; several Flannel pods were still initializing at the captured instant. The v1.36.8/Cilium profile requires a new live validation.
 
 ## Day 2 operations
 
