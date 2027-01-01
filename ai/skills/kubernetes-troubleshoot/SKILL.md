@@ -28,7 +28,7 @@ Read [project instructions](../../../AGENTS.md), the [agent](../../agents/self-h
 | Kubeconfig or API access fails | Check authenticated Talos access, API readiness and NLB TLS hostname verification |
 | API ready but no nodes registered | Wait for expected node private IPs from Terraform to appear as Ready; use the same bootstrap marker and config to resume readiness checks |
 | Worker NotReady / system pods failing | Check node conditions, events, kubelet logs, CNI, DNS and network routes |
-| Certificate or token problem | Distinguish client certificate, server certificate, root CA and service account signing key; use the Day 2 skill |
+| Certificate or token problem | Distinguish client certificate, server certificate, root CA and service account signing key; use the cluster lifecycle skill |
 
 ### Existing configuration directory example
 
@@ -46,7 +46,7 @@ make -C talos terraform
 make -C talos bootstrap
 ```
 
-Keep the same directory in both commands. Only run them after owner approval. For an existing cluster, use current credentials and the Day 2 runbook. For a partial deployment, resume the specific documented stage after reviewing state and plans; never generate new trust material. Do not delete the directory or overwrite it to bypass the guard.
+Keep the same directory in both commands. Only run them after owner approval. For an existing cluster, use current credentials and the cluster lifecycle runbook. For a partial deployment, resume the specific documented stage after reviewing state and plans; never generate new trust material. Do not delete the directory or overwrite it to bypass the guard.
 
 ### Missing machine configuration example
 

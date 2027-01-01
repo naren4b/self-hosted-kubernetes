@@ -89,9 +89,9 @@ kubectl -n kube-system get deploy cilium-operator hubble-relay coredns
 
 The lab kubeconfig connects to the public control-plane IP but verifies TLS against the internal NLB DNS name. Workers use the stable internal API endpoint. A custom `TALOS_CONFIG_DIR` must be absolute and used for the entire lifecycle.
 
-**Observed on 2027-01-01:** Talos v1.15.0, Kubernetes v1.36.8, 3 control planes and 5 workers Ready; 8 Cilium agents, 8 Cilium Envoy pods, 2 operators, Hubble Relay, 2 CoreDNS pods and 8 kube-proxy pods Running. All four requested rollouts succeeded. The API responded to `kubectl cluster-info` and Flannel was absent from the reported pods. Cross-node connectivity, DNS resolution, etcd failover, upgrades and IRSA are not yet validated. Previous v1.38.0/Flannel labs also reached Ready nodes (1+1 and 3+5).
+**Observed on 2027-01-01:** Talos v1.15.0, Kubernetes v1.36.8, 3 control planes and 5 workers Ready; 8 Cilium agents, 8 Cilium Envoy pods, 2 operators, Hubble Relay, 2 CoreDNS pods and 8 kube-proxy pods Running. All four requested rollouts succeeded. The API responded to `kubectl cluster-info` and Flannel was absent from the reported pods. Cross-node connectivity, DNS resolution, etcd failover, Talos OS upgrades and IRSA are not yet validated. Certificate inspection, kubeconfig renewal, worker scaling and Kubernetes patch upgrade results are in the [lifecycle runbook](cluster-lifecycle.md). Previous v1.38.0/Flannel labs also reached Ready nodes (1+1 and 3+5).
 
-## 3. Day 2
+## 3. Cluster lifecycle management
 
 After the cluster is healthy, use the same state and config directory. Run one change at a time.
 
@@ -107,7 +107,7 @@ make -C talos upgrade-os NODE=worker-1 TARGET_VERSION="$TALOS_TARGET"
 make -C talos upgrade-k8s TARGET_VERSION="$K8S_TARGET"
 ```
 
-Scaling removes only the highest-index worker, after draining it. Upgrades require a maintenance window and verified backups. Talos renews server certificates automatically; renew-kubeconfig refreshes the admin client certificate. See [Day 2 operations](day2-operations.md) for limits and recovery.
+Scaling removes only the highest-index worker, after draining it. Upgrades require a maintenance window and verified backups. Talos renews server certificates automatically; renew-kubeconfig refreshes the admin client certificate. See [Cluster lifecycle management](cluster-lifecycle.md) for limits and recovery.
 
 ## 4. Destroy and repeat
 
@@ -131,7 +131,7 @@ Review and confirm the destroy plan. Cleanup requires readable, empty state, sep
 
 - [Machine configuration and security](machine-config-cheat-sheet.md) (including the Talos boot sequence)
 - [Terraform overlay](terraform/) and [shared module](../terraform/)
-- [Day 2 operations](day2-operations.md): health, upgrades, certificate rotation, backup and recovery
+- [Cluster lifecycle management](cluster-lifecycle.md): health, upgrades, certificate rotation, backup and recovery
 - [Common Cilium and optional add-ons](../platform/)
 
 Argo CD, storage and application ingress are optional, not part of cluster creation. Protect secrets, user data, state, plans and kubeconfigs; never commit them. See the [official Talos AWS guide](https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/aws).

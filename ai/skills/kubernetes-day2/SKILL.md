@@ -1,11 +1,11 @@
 ---
 name: kubernetes-day2
-description: Plan and guide Day 2 operations on an existing self-hosted Kubernetes cluster, including Talos OS and Kubernetes upgrades, certificate and CA rotation, IRSA key rotation, scaling, monitoring, security, backup and recovery. Use for maintenance, change reviews and operational incidents after installation.
+description: Plan and guide cluster lifecycle operations on an existing self-hosted Kubernetes cluster, including Talos OS and Kubernetes upgrades, certificate and CA rotation, IRSA key rotation, scaling, monitoring, security, backup and recovery. Use for maintenance, change reviews and operational incidents after installation.
 ---
 
-# Day 2 operations
+# Cluster Lifecycle Management
 
-Read [project instructions](../../../AGENTS.md), the [agent](../../agents/self-hosted-kubernetes/Agent.md) and the [Day 2 runbook](../../../talos/day2-operations.md). Consult the [machine config cheat sheet](../../../talos/machine-config-cheat-sheet.md) and [common AWS workload identity](../../../platform/aws-workload-identity/README.md) when applicable. Verify version-specific operations against official Talos or Kubernetes documentation before recommending execution.
+Read [project instructions](../../../AGENTS.md), the [agent](../../agents/self-hosted-kubernetes/Agent.md) and the [cluster lifecycle runbook](../../../talos/cluster-lifecycle.md). Consult the [machine config cheat sheet](../../../talos/machine-config-cheat-sheet.md) and [common AWS workload identity](../../../platform/aws-workload-identity/README.md) when applicable. Verify version-specific operations against official Talos or Kubernetes documentation before recommending execution.
 
 ## Workflow
 

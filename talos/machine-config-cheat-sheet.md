@@ -220,7 +220,7 @@ For existing clusters, validate connectivity and apply one control plane at a ti
 
 Do not configure the same setting using both the old field and the replacement document. Check the official document map for the exact migration rules. EC2 AMIs already boot from disk; unattended install is primarily useful when booting from ephemeral ISO/PXE media.
 
-## 6. Day-0 and day-2 commands
+## 6. Installation and lifecycle commands
 
 ```bash
 export TALOSCONFIG="$PWD/generated/talosconfig"

@@ -176,9 +176,20 @@ mark_upgrade() {
   printf '%s\n' "$1" >> "$CONFIG_DIR/day2-upgrade"
 }
 
+# The authenticated admin can reach the public control plane. Talos upgrade
+# commands fetch a fresh kubeconfig, so set the reachable TLS-valid endpoint.
+upgrade_endpoint() {
+  local endpoint="${K8S_UPGRADE_ENDPOINT:-https://$public_ip:6443}" host
+  [[ "$endpoint" =~ ^https://([[:alnum:].-]+):[0-9]+/?$ ]] || fail "Use a TLS-valid https://host:port for K8S_UPGRADE_ENDPOINT."
+  host="${BASH_REMATCH[1]}"
+  kube --request-timeout=15s --server="$endpoint" --tls-server-name="$host" get --raw=/readyz >/dev/null \
+    || fail "Upgrade endpoint is not reachable with valid TLS. Set K8S_UPGRADE_ENDPOINT to a reachable TLS-valid API URL."
+  printf '%s\n' "$endpoint"
+}
+
 upgrade_os() {
   check_health
-  local key="${NODE:-}" target="${TARGET_VERSION:-}" ip name current actual
+  local key="${NODE:-}" target="${TARGET_VERSION:-}" ip name current actual endpoint
   [[ "$key" =~ ^(control-plane|worker)-[1-9][0-9]*$ ]] || fail "Set NODE to a Terraform key, for example worker-1."
   ip="$(jq -er --arg key "$key" '.[$key].private_ip | strings' <<<"$inventory")"
   name="$(node_for_ip "$ip" | jq -er .metadata.name)"
@@ -189,9 +200,10 @@ upgrade_os() {
     [[ "$OS_IMAGE" == *":$target" ]] || fail "OS_IMAGE must be the reviewed installer image tagged $target."
     args=(--image "$OS_IMAGE")
   fi
+  endpoint="$(upgrade_endpoint)" || fail "Cannot use the Kubernetes API for node drain."
+  args+=(--k8s-endpoint "$endpoint")
   confirm "Upgrade $key from $current to $target? Confirm verified etcd, config and workload backups and maintenance window." upgrade
   mark_upgrade "OS $key $target"
-  if [[ -n "${K8S_UPGRADE_ENDPOINT:-}" ]]; then args+=(--k8s-endpoint "$K8S_UPGRADE_ENDPOINT"); fi
   talos -n "$ip" upgrade "${args[@]}" --drain=true --wait=true --timeout=30m
   wait_expected_nodes "$(expected_node_ips)"
   check_health
@@ -202,13 +214,14 @@ upgrade_os() {
 
 upgrade_k8s() {
   check_health
-  local target="${TARGET_VERSION:-}" current
+  local target="${TARGET_VERSION:-}" current endpoint
   current="$(kube version -o json | jq -er .serverVersion.gitVersion)"
   check_patch_version "$current" "$target"
   jq -e --arg version "$current" 'all(.items[]; .status.nodeInfo.kubeletVersion == $version)' <<<"$live" >/dev/null \
     || fail "Kubelets are not all on $current. Inspect the current upgrade state."
   local args=(--to "${target#v}" --with-docs=false --with-examples=false)
-  if [[ -n "${K8S_UPGRADE_ENDPOINT:-}" ]]; then args+=(--endpoint "$K8S_UPGRADE_ENDPOINT"); fi
+  endpoint="$(upgrade_endpoint)" || fail "Cannot use the Kubernetes API for upgrade."
+  args+=(--endpoint "$endpoint")
   talos -n "$private_ip" upgrade-k8s "${args[@]}" --dry-run=true
   confirm "Upgrade Kubernetes $current to $target? Confirm verified etcd, config and workload backups and maintenance window." upgrade
   mark_upgrade "Kubernetes $target"
@@ -247,5 +260,5 @@ case "${1:-}" in
   upgrade-k8s) upgrade_k8s ;;
   cert-status) cert_status ;;
   renew-kubeconfig) run_stage kubeconfig ;;
-  *) fail "Unknown Day 2 operation." ;;
+  *) fail "Unknown cluster lifecycle operation." ;;
 esac
