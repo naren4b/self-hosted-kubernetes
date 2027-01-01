@@ -101,7 +101,47 @@ configure_client() {
   talosctl config node "$private_ip"
 }
 
+# Compose the original stages without bypassing their plan and bootstrap prompts.
+run_stage() {
+  bash "$TALOS_DIR/install.sh" "$1"
+}
+
+# Retry readiness checks only, never the mutating etcd bootstrap command.
+wait_stage() {
+  local stage="$1" attempt
+  for attempt in {1..18}; do
+    if run_stage "$stage"; then
+      return 0
+    fi
+    if (( attempt < 18 )); then
+      echo "$stage not ready; retrying in 10 seconds."
+      sleep 10
+    fi
+  done
+  echo "$stage failed after 18 attempts. Check cluster health before retrying." >&2
+  return 1
+}
+
 case "${1:-check}" in
+  provision)
+    check_vars
+    [[ ! -e "$CONFIG_DIR" ]] || {
+      echo "Configuration directory already exists: $CONFIG_DIR. Resume the appropriate individual stage or use a new directory for a fresh cluster." >&2
+      exit 1
+    }
+    for stage in check network-plan network-apply config plan apply output; do
+      run_stage "$stage"
+    done
+    ;;
+  bootstrap-cluster)
+    wait_stage verify
+    if [[ -e "$CONFIG_DIR/bootstrapped" ]]; then
+      echo "Bootstrap already completed; checking Kubernetes access."
+    else
+      run_stage bootstrap
+    fi
+    wait_stage kubeconfig
+    ;;
   check)
     curl --version
     jq --version
@@ -213,7 +253,7 @@ EOF
     cluster="$(kubectl --kubeconfig "$kube_dir/kubeconfig" config view --minify -o jsonpath='{.clusters[0].name}')"
     kubectl --kubeconfig "$kube_dir/kubeconfig" config set-cluster "$cluster" \
       --server="https://$public_ip:6443" --tls-server-name="$dns"
-    kubectl --kubeconfig "$kube_dir/kubeconfig" get --raw='/readyz'
+    kubectl --kubeconfig "$kube_dir/kubeconfig" --request-timeout=15s get --raw='/readyz'
     echo
     chmod 600 "$kube_dir/kubeconfig"
     mv -f "$kube_dir/kubeconfig" "$CONFIG_DIR/kubeconfig"
@@ -222,7 +262,7 @@ EOF
     kubectl --kubeconfig "$CONFIG_DIR/kubeconfig" get pods -A
     ;;
   *)
-    echo "Usage: bash talos/install.sh [check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
+    echo "Usage: bash talos/install.sh [provision|bootstrap-cluster|check|ami|network-plan|network-apply|config|plan|show|apply|output|verify|bootstrap|kubeconfig]" >&2
     exit 2
     ;;
 esac
