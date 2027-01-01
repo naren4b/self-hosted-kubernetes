@@ -26,6 +26,7 @@ Read [project instructions](../../../AGENTS.md), the [agent](../../agents/self-h
 | Talos API unavailable | Check EC2 status, reachable endpoint, trusted CIDR and TCP 50000, then authenticated Talos version |
 | Bootstrap failed or uncertain | Check actual etcd service and member state; do not bootstrap again blindly |
 | Kubeconfig or API access fails | Check authenticated Talos access, API readiness and NLB TLS hostname verification |
+| API ready but no nodes registered | Wait for expected node private IPs from Terraform to appear as Ready; use the same bootstrap marker and config to resume readiness checks |
 | Worker NotReady / system pods failing | Check node conditions, events, kubelet logs, CNI, DNS and network routes |
 | Certificate or token problem | Distinguish client certificate, server certificate, root CA and service account signing key; use the Day 2 skill |
 
