@@ -25,6 +25,17 @@ Provisions the network and API load balancer, generates Talos machine configurat
 
 ## Step 2. Talos bootstrap
 
+EC2 user data configures Talos OS automatically, but does not initialize etcd for a new cluster. The bootstrap command is still required once.
+
+```mermaid
+flowchart TD
+    A[EC2 boots Talos] --> B[Reads machine config from user data]
+    B --> C[Authenticated Talos API ready]
+    C --> D[talosctl bootstrap]
+    D --> E[Initialize etcd]
+    E --> F[Kubernetes cluster operational]
+```
+
 ```bash
 make -C talos bootstrap
 ```
