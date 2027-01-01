@@ -19,7 +19,7 @@ When an issue spans workflows, diagnose first and then read the relevant operati
 ## Current baseline
 
 - Shared OS-neutral Terraform module at `terraform/`, separate overlays in `talos/terraform/` and `ubuntu/terraform/`.
-- Talos AWS greenfield lab: Talos v1.15.0, Kubernetes v1.36.8 and Cilium v1.20.6 by default (new profile, not yet live validated), one public control plane, one private worker, internal API NLB, EC2 user-data machine configurations.
+- Talos AWS greenfield lab: Talos v1.15.0, Kubernetes v1.37.4 and Flannel by default (release profile, not yet live validated), one public control plane, one private worker, internal API NLB, EC2 user-data machine configurations.
 - The previous v1.38.0/Flannel installation was validated in the Phase 1 lab; the owner also observed eight Ready nodes with three control planes and five workers. The new profile needs fresh live validation. The two-command Make wrapper was locally tested with mocked stages; a new end-to-end AWS run is not yet recorded. Read the [current installation guide](../../../talos/README.md) and validation section for the latest evidence.
 - Fresh installation only; do not turn the installer into a migration or reconciliation tool. A single control plane is not HA.
 - Ubuntu track is planned, and common platform components are separate. IRSA and Day 2 workflows are documented, not live-validated unless later evidence says otherwise.
