@@ -14,7 +14,8 @@ CNI="${TALOS_CNI:-cilium}"
 CILIUM_DIR="$TALOS_DIR/../platform/cilium"
 umask 077
 AWS_REGION="${AWS_REGION:-ap-south-1}"
-TALOS_VERSION="${TALOS_VERSION:-v1.15.0}"
+TALOS_VERSION="${TALOS_VERSION:-v1.14.8}"
+TEST_INSTALLER="factory.talos.dev/aws-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:$TALOS_VERSION"
 
 tf() {
   terraform -chdir="$TF_DIR" "$@"
@@ -138,6 +139,10 @@ api_endpoint() {
 }
 
 check_new_profile() {
+  [[ "$TALOS_VERSION" == v1.14.8 && "$KUBERNETES_VERSION" == 1.36.8 ]] || {
+    echo "This test branch is pinned to Talos v1.14.8 and Kubernetes v1.36.8. Use main for the current release." >&2
+    return 1
+  }
   case "$CNI" in
     cilium)
       [[ "$KUBERNETES_VERSION" =~ ^1\.36\.[0-9]+$ ]] || {
@@ -152,6 +157,24 @@ check_new_profile() {
     flannel) ;;
     *) echo "TALOS_CNI must be cilium or flannel." >&2; return 1 ;;
   esac
+}
+
+# talosctl v1.15 can generate configuration and secrets for the older version.
+generate_machine_configs() {
+  local cluster="$1" endpoint="$2" dns="$3"
+  shift 3
+  talosctl gen secrets --talos-version "$TALOS_VERSION" -o secrets.yaml
+  talosctl gen config "$cluster" "$endpoint" \
+    --talos-version "$TALOS_VERSION" \
+    --with-secrets secrets.yaml \
+    --kubernetes-version "$KUBERNETES_VERSION" \
+    --install-image "$TEST_INSTALLER" \
+    --install-disk /dev/xvda \
+    --additional-sans "$dns" \
+    --config-patch @time-server-patch.yaml \
+    "$@" \
+    --with-docs=false \
+    --with-examples=false
 }
 
 # Use the saved profile, not the current shell default.
@@ -402,16 +425,7 @@ EOF
       if [[ "$CNI" == cilium ]]; then
         cni_patch=(--config-patch-control-plane "@$TALOS_DIR/patches/disable-flannel.yaml")
       fi
-      talosctl gen secrets -o secrets.yaml
-      talosctl gen config "$cluster" "$endpoint" \
-        --with-secrets secrets.yaml \
-        --kubernetes-version "$KUBERNETES_VERSION" \
-        --install-disk /dev/xvda \
-        --additional-sans "$dns" \
-        --config-patch @time-server-patch.yaml \
-        "${cni_patch[@]}" \
-        --with-docs=false \
-        --with-examples=false
+      generate_machine_configs "$cluster" "$endpoint" "$dns" "${cni_patch[@]}"
       printf '%s\n' "$endpoint" > api-endpoint
       printf '%s\n' "$CNI" > cni
       chmod 600 secrets.yaml controlplane.yaml worker.yaml talosconfig api-endpoint

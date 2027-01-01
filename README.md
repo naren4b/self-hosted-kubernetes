@@ -1,6 +1,6 @@
-# Self-hosted Kubernetes
+# Self-hosted Kubernetes: OS upgrade test
 
-Repeatable Kubernetes clusters on AWS EC2. Shared Terraform infrastructure, with independent OS tracks.
+Disposable test branch for Talos v1.14.8 and Kubernetes v1.36.8. Test the in-place Talos v1.14.8 to v1.14.9 patch upgrade. Talos 1.14 is past community support; use `main` for the latest release.
 
 ```mermaid
 flowchart LR
@@ -14,13 +14,13 @@ flowchart LR
 ## Get started
 
 ```bash
-git clone https://github.com/naren4b/self-hosted-kubernetes.git
+git clone --branch release/talos-v1.14.8-k8s-v1.36.8 https://github.com/naren4b/self-hosted-kubernetes.git
 cd self-hosted-kubernetes
 ```
 
 | Track | Status |
 | --- | --- |
-| [Talos](talos/) | Working: Talos v1.15.0, Kubernetes v1.36.8 and Cilium v1.20.6 (3 control planes, 5 workers) |
+| [Talos](talos/) | Pinned upgrade test: Talos v1.14.8, Kubernetes v1.36.8, Cilium v1.20.6. Live verification pending. |
 | [Ubuntu + kubeadm](ubuntu/) | Terraform overlay available; Kubernetes installation pending |
 
 Follow the selected track's prerequisites and setup. Keep separate Terraform state per cluster.

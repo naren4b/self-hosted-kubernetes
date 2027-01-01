@@ -205,7 +205,7 @@ Back up the current machine configurations, cluster secrets, Terraform state and
 
 ## 6. Validation
 
-Observed in the AWS test lab on 2027-01-01. See [initial setup results](README.md#2-verify).
+Historical main-branch observations in the AWS test lab on 2027-01-01. The Talos v1.14.8 to v1.14.9 test on this branch is pending. See [initial setup results](README.md#2-verify).
 
 | Operation | Result |
 | --- | --- |

@@ -1,8 +1,8 @@
 # Talos Phase 1: public control plane, private worker, single AZ.
 # Copy to terraform.tfvars in this directory and set your trusted admin CIDR.
-cluster_name                = "talos-lab"
+cluster_name                = "talos-os-upgrade-lab"
 region                      = "ap-south-1"
-ami_id                      = "ami-03869bcde1c97e61e"
+ami_id                      = "REPLACE_WITH_V1_14_8_AMI"
 
 az_count                    = 1
 control_plane_count         = 1

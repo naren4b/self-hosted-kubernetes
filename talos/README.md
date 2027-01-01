@@ -1,6 +1,6 @@
-# Talos on AWS
+# Talos v1.14.8 + Kubernetes v1.36.8: OS Upgrade Lab
 
-Create and remove a self-hosted Kubernetes cluster on EC2. Default: Talos v1.15.0, Kubernetes v1.36.8 and Cilium v1.20.6 (Hubble Relay, kube-proxy retained).
+Disposable test branch. Create a cluster with Talos v1.14.8, Kubernetes v1.36.8 and Cilium v1.20.6, then upgrade only Talos to v1.14.9. Talos 1.14 is past community support. Do not use this branch for production. `main` retains the current release.
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,7 @@ flowchart TD
 
 Run from the repository root.
 
-- Git, Make, Terraform 1.5+ (below 2.0), AWS CLI, curl, jq, talosctl v1.15.0, kubectl v1.36.8 and Helm 4.
+- Git, Make, Terraform 1.5+ (below 2.0), AWS CLI, curl, jq, talosctl v1.15.0 (generates v1.14-compatible configuration and supports explicit upgrade endpoint), kubectl v1.36.8 and Helm 4.
 - AWS credentials with EC2 and ELB permissions, the correct region and a trusted admin IPv4 CIDR.
 - Fresh Terraform state or a confirmed destroyed previous cluster, and a new configuration directory. Use separate state per cluster.
 
@@ -32,7 +32,7 @@ cp -n talos/terraform/terraform.tfvars.example talos/terraform/terraform.tfvars
 curl -4 -fsS https://ipconfig.io/
 ```
 
-Set `AWS_REGION` for the AMI lookup if using a region other than its default, ap-south-1. Review `talos/terraform/terraform.tfvars`, especially:
+Set the returned Talos v1.14.8 AMI ID in `terraform.tfvars` before create. The Terraform overlay rejects any other AMI. Set `AWS_REGION` for AMI lookup if not using ap-south-1, matching the tfvars region. Use a separate clone or worktree, state and configs. Review `talos/terraform/terraform.tfvars`, especially:
 
 | Input | Purpose |
 | --- | --- |
@@ -74,7 +74,7 @@ Or run both with `make -C talos create` (not both approaches).
 - Terraform creates the network and API load balancer, generates separate control-plane and worker configs, and launches nodes with EC2 user data. Review both saved plans; the installer rejects deletion and replacement.
 - Talos configures nodes on boot. User data does **not** bootstrap etcd. Confirm bootstrap once, then the script waits for the API, installs Cilium and checks every expected node plus the Cilium, Hubble and CoreDNS rollouts.
 
-Optional new-cluster override: `TALOS_CNI=flannel`. `KUBERNETES_VERSION` uses a version without the `v` prefix; the Cilium profile is restricted to 1.36.x. Existing clusters retain their saved profile; no CNI migration or Kubernetes downgrade is performed.
+The branch pins the initial versions to Talos v1.14.8 and Kubernetes v1.36.8. Both secrets and machine configuration are generated for the selected Talos version. Existing clusters retain their saved CNI profile; no CNI migration or Kubernetes downgrade is performed.
 
 ## 2. Verify
 
@@ -89,9 +89,27 @@ kubectl -n kube-system get deploy cilium-operator hubble-relay coredns
 
 The lab kubeconfig connects to the public control-plane IP but verifies TLS against the internal NLB DNS name. Workers use the stable internal API endpoint. A custom `TALOS_CONFIG_DIR` must be absolute and used for the entire lifecycle.
 
-**Observed on 2027-01-01:** Talos v1.15.0, Kubernetes v1.36.8, 3 control planes and 5 workers Ready; 8 Cilium agents, 8 Cilium Envoy pods, 2 operators, Hubble Relay, 2 CoreDNS pods and 8 kube-proxy pods Running. All four requested rollouts succeeded. The API responded to `kubectl cluster-info` and Flannel was absent from the reported pods. Cross-node connectivity, DNS resolution, etcd failover, Talos OS upgrades and IRSA are not yet validated. Certificate inspection, kubeconfig renewal, worker scaling and Kubernetes patch upgrade results are in the [lifecycle runbook](cluster-lifecycle.md). Previous v1.38.0/Flannel labs also reached Ready nodes (1+1 and 3+5).
+**Historical main-branch results (not this upgrade test), observed on 2027-01-01:** Talos v1.15.0, Kubernetes v1.36.8, 3 control planes and 5 workers Ready; 8 Cilium agents, 8 Cilium Envoy pods, 2 operators, Hubble Relay, 2 CoreDNS pods and 8 kube-proxy pods Running. All four requested rollouts succeeded. The API responded to `kubectl cluster-info` and Flannel was absent from the reported pods. Cross-node connectivity, DNS resolution, etcd failover, Talos OS upgrades and IRSA are not yet validated. Certificate inspection, kubeconfig renewal, worker scaling and Kubernetes patch upgrade results are in the [lifecycle runbook](cluster-lifecycle.md). Previous v1.38.0/Flannel labs also reached Ready nodes (1+1 and 3+5).
 
-## 3. Cluster lifecycle management
+## 3. OS upgrade test
+
+When both nodes are Ready on Talos v1.14.8 and Kubernetes v1.36.8, record the EC2 IDs. Take the backups described in [Cluster Lifecycle Management](cluster-lifecycle.md).
+
+```bash
+before=$(mktemp)
+terraform -chdir=talos/terraform output -json nodes | jq -S 'map_values(.id)' > "$before"
+make -C talos upgrade-os NODE=control-plane-1 TARGET_VERSION=v1.14.9
+make -C talos upgrade-os NODE=worker-1 TARGET_VERSION=v1.14.9
+kubectl get nodes -o wide
+terraform -chdir=talos/terraform output -json nodes | jq -S 'map_values(.id)' | diff "$before" -
+rm -f "$before"
+```
+
+Run each upgrade only after the previous one succeeds. A single control plane will temporarily interrupt API access. Expected: both nodes Ready on Talos v1.14.9 and Kubernetes v1.36.8, with unchanged EC2 IDs. The `talosctl` client can detect the original Image Factory profile from 1.14+ nodes. If automatic detection fails, inspect the node schematic and use the compatible AWS installer image as `OS_IMAGE`; see [official boot assets](https://docs.siderolabs.com/talos/v1.14/platform-specific-installations/boot-assets). Do not use an unrelated installer image.
+
+Live result: pending. Destroy the disposable lab after validation.
+
+## 4. Cluster lifecycle management
 
 After the cluster is healthy, use the same state and config directory. Run one change at a time.
 
@@ -109,7 +127,7 @@ make -C talos upgrade-k8s TARGET_VERSION="$K8S_TARGET"
 
 Scaling removes only the highest-index worker, after draining it. Upgrades require a maintenance window and verified backups. Talos renews server certificates automatically; renew-kubeconfig refreshes the admin client certificate. See [Cluster lifecycle management](cluster-lifecycle.md) for limits and recovery.
 
-## 4. Destroy and repeat
+## 5. Destroy and repeat
 
 Review backups and remove any separately installed cloud-backed workloads and their cloud resources first. Confirm the intended account, workspace, tfvars and original configuration directory.
 

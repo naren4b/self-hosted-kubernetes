@@ -21,6 +21,31 @@ provider "aws" {
   }
 }
 
+# Test-only guard: resolve the exact official baseline before provisioning.
+data "aws_ami" "os_upgrade_baseline" {
+  owners = ["540036508848"]
+
+  filter {
+    name   = "image-id"
+    values = [var.ami_id]
+  }
+
+  filter {
+    name   = "name"
+    values = ["talos-v1.14.8-${var.region}-amd64"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
+  }
+
+  filter {
+    name   = "state"
+    values = ["available"]
+  }
+}
+
 locals {
   machine_config_dir = var.machine_config_dir != null ? var.machine_config_dir : "${path.root}/../.local/aws-userdata"
 }
@@ -29,7 +54,7 @@ module "infrastructure" {
   source = "../../terraform"
 
   cluster_name                   = var.cluster_name
-  ami_id                         = var.ami_id
+  ami_id                         = data.aws_ami.os_upgrade_baseline.id
   vpc_cidr                       = var.vpc_cidr
   az_count                       = var.az_count
   control_plane_count            = var.control_plane_count

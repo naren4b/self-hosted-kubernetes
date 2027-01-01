@@ -48,7 +48,7 @@ if (check_patch_version v1.36.8 v1.36.7); then exit 1; fi
 # Mock a healthy two-node cluster and confirm unsafe or failed drain never applies.
 CONFIG_DIR="$tmp"
 inventory='{"control-plane-1":{"role":"control-plane","id":"i-cp","private_ip":"192.0.2.1"},"worker-1":{"role":"worker","id":"i-test","private_ip":"192.0.2.2"}}'
-live='{"items":[{"metadata":{"name":"cp","uid":"cp-uid","labels":{"node-role.kubernetes.io/control-plane":""}},"spec":{},"status":{"addresses":[{"type":"InternalIP","address":"192.0.2.1"}],"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.36.8","osImage":"Talos (v1.15.0)"}}},{"metadata":{"name":"worker","uid":"worker-uid","labels":{}},"spec":{},"status":{"addresses":[{"type":"InternalIP","address":"192.0.2.2"}],"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.36.8","osImage":"Talos (v1.15.0)"}}}]}'
+live='{"items":[{"metadata":{"name":"cp","uid":"cp-uid","labels":{"node-role.kubernetes.io/control-plane":""}},"spec":{},"status":{"addresses":[{"type":"InternalIP","address":"192.0.2.1"}],"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.36.8","osImage":"Talos (v1.14.8)"}}},{"metadata":{"name":"worker","uid":"worker-uid","labels":{}},"spec":{},"status":{"addresses":[{"type":"InternalIP","address":"192.0.2.2"}],"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.36.8","osImage":"Talos (v1.14.8)"}}}]}'
 mock_live="$live"
 mock_inventory="$inventory"
 printf 'kind: KubeletConfig\nimage: ghcr.io/siderolabs/kubelet:v1.36.8\n' > "$CONFIG_DIR/worker.yaml"
@@ -128,4 +128,28 @@ if (scale_workers); then exit 1; fi
   if (upgrade_endpoint); then exit 1; fi
 )
 
-echo "Cluster lifecycle safety tests passed."
+
+# The release branch must generate matching older secrets, config and installer.
+(
+  unset TALOS_VERSION KUBERNETES_VERSION
+  # Source the setup functions again with the release defaults.
+  source "$TALOS_DIR/install.sh"
+  [[ "$TALOS_VERSION" == v1.14.8 && "$KUBERNETES_VERSION" == 1.36.8 ]]
+  calls=0
+  talosctl() {
+    (( calls += 1 ))
+    case "$calls" in
+      1) [[ "$*" == 'gen secrets --talos-version v1.14.8 -o secrets.yaml' ]] ;;
+      2) [[ "$*" == *'--talos-version v1.14.8'* &&
+            "$*" == *'--kubernetes-version 1.36.8'* &&
+            "$*" == *'--install-image factory.talos.dev/aws-installer/'*':v1.14.8'* ]] ;;
+      *) return 1 ;;
+    esac
+  }
+  generate_machine_configs test https://api.example.test:6443 api.example.test
+  [[ "$calls" == 2 ]]
+  if (TALOS_VERSION=v1.15.0; check_new_profile); then exit 1; fi
+  if (KUBERNETES_VERSION=1.38.0; check_new_profile); then exit 1; fi
+)
+
+echo "Cluster lifecycle and version-profile safety tests passed."
