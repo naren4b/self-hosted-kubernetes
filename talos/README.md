@@ -21,7 +21,7 @@ Edit the local tfvars: set your trusted admin CIDR, verify the AMI and choose in
 make -C talos terraform
 ```
 
-Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow.
+Provisions the network and API load balancer, generates Talos machine configurations using the stable endpoint, then provisions EC2 nodes with their configurations through user data. Review and approve both saved Terraform plans. No deletion or replacement is allowed in this installation workflow. Step 1 checks its machine configurations and control-plane outputs before reporting success.
 
 ## Step 2. Talos bootstrap
 
@@ -29,7 +29,7 @@ Provisions the network and API load balancer, generates Talos machine configurat
 make -C talos bootstrap
 ```
 
-Verifies authenticated Talos API access, asks for confirmation to bootstrap etcd once, and waits for Kubernetes API access with bounded retries. It displays the nodes and system pods. For the default lab:
+Checks the required local machine configurations, matching API endpoint, Terraform control-plane outputs and tools before any readiness retries. If a prerequisite is missing, it stops immediately. It then verifies authenticated Talos API access, asks for confirmation to bootstrap etcd once, and waits for Kubernetes API access with bounded retries. It displays the nodes and system pods. For the default lab:
 
 ```bash
 export KUBECONFIG="$PWD/talos/.local/aws-userdata/kubeconfig"
